@@ -45,9 +45,9 @@ def verify_basic_auth(credentials: Annotated[HTTPBasicCredentials, Depends(secur
 
 
 class SeedSuperUserRequest(BaseModel):
-    login_id: str = Field(default="ajedutrack@edu.in")
-    name: str = Field(default="Augustin Josephraj")
-    password: str = Field(default="jose@27")
+    login_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    password: str = Field(min_length=8)
 
 
 class SeedSuperUserResponse(BaseModel):
