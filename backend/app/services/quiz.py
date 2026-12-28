@@ -1,6 +1,6 @@
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -97,9 +97,17 @@ async def bulk_create_questions(
         if qs.scalar_one_or_none() is None:
             raise ValueError("Quiz set not found")
 
+    # Questions are ordered by created_at. The column default, now(), is the same for
+    # every row in a transaction, so space the rows out to keep the submitted order.
+    base_time = datetime.now(timezone.utc)
     created = []
-    for data in questions_data:
-        q = Question(topic_id=topic_id, quiz_set_id=quiz_set_id, **data)
+    for i, data in enumerate(questions_data):
+        q = Question(
+            topic_id=topic_id,
+            quiz_set_id=quiz_set_id,
+            created_at=base_time + timedelta(microseconds=i),
+            **data,
+        )
         db.add(q)
         created.append(q)
 

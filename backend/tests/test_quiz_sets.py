@@ -443,6 +443,24 @@ class TestBulkCreateQuizSetQuestions:
         data = resp.json()
         assert len(data) == 2
 
+    async def test_bulk_create_keeps_submitted_order(
+        self, client: AsyncClient, tutor: User, quiz_set: QuizSet
+    ):
+        texts = [f"Question {i}" for i in range(20)]
+        resp = await client.post(
+            f"/api/quiz-sets/{quiz_set.id}/questions/bulk",
+            json={"questions": [{**QUESTION_PAYLOAD, "question_text": t} for t in texts]},
+            headers=tutor_headers(tutor),
+        )
+        assert resp.status_code == 201
+        # Rows sharing a timestamp have no defined order, so they must all differ.
+        assert len({q["created_at"] for q in resp.json()}) == len(texts)
+
+        resp = await client.get(
+            f"/api/quiz-sets/{quiz_set.id}/questions", headers=tutor_headers(tutor)
+        )
+        assert [q["question_text"] for q in resp.json()["items"]] == texts
+
     async def test_bulk_create_empty_list(
         self, client: AsyncClient, tutor: User, quiz_set: QuizSet
     ):

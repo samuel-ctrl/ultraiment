@@ -104,12 +104,17 @@ export default function TopicQuestions() {
             {questions.length} question{questions.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <Button
-          color="success"
-          onClick={() => navigate(`/self-study/topics/${topicId}/questions/new`)}
-        >
-          + Add Question
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            color="success"
+            onClick={() => navigate(`/self-study/topics/${topicId}/questions/new`)}
+          >
+            + Add Question
+          </Button>
+          <Button onClick={() => navigate(`/self-study/topics/${topicId}/questions/bulk`)}>
+            Bulk Add
+          </Button>
+        </div>
       </div>
 
       {questions.length === 0 ? (

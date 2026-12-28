@@ -157,6 +157,19 @@ export default function QuestionForm() {
         </button>
       </div>
 
+      {params.topicId && (
+        <p className="text-sm text-gray-500 mb-4">
+          Adding several questions?{" "}
+          <button
+            type="button"
+            onClick={() => navigate(`/self-study/topics/${topicId}/questions/bulk`)}
+            className="text-primary-600 hover:text-primary-700"
+          >
+            Paste them all at once
+          </button>
+        </p>
+      )}
+
       <form onSubmit={handleSubmit} className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
         {/* Question Text */}
         <div>

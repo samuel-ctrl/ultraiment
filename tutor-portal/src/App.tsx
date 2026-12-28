@@ -19,6 +19,7 @@ import TopicForm from "./pages/SelfStudy/TopicForm";
 import TopicNotes from "./pages/SelfStudy/TopicNotes";
 import TopicQuestions from "./pages/SelfStudy/TopicQuestions";
 import QuestionForm from "./pages/SelfStudy/QuestionForm";
+import BulkQuestionForm from "./pages/SelfStudy/BulkQuestionForm";
 import BookTest from "./pages/SelfStudy/BookTest";
 import QuizSetList from "./pages/QuizSets/QuizSetList";
 import QuizSetForm from "./pages/QuizSets/QuizSetForm";
@@ -99,6 +100,7 @@ function AppShell() {
           <Route path="/self-study/topics/:topicId/notes" element={<TopicNotes />} />
           <Route path="/self-study/topics/:topicId/questions" element={<TopicQuestions />} />
           <Route path="/self-study/topics/:topicId/questions/new" element={<QuestionForm />} />
+          <Route path="/self-study/topics/:topicId/questions/bulk" element={<BulkQuestionForm />} />
           <Route path="/self-study/questions/:id/edit" element={<QuestionForm />} />
           <Route path="/quiz-sets" element={<QuizSetList />} />
           <Route path="/quiz-sets/new" element={<QuizSetForm />} />
