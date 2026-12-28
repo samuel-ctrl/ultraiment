@@ -18,13 +18,16 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import database  # module ref so tests can patch async_session
+from app.config import settings
 from app.context import UserContext, set_current_logged_user
+from app.mcp_server import videos
 from app.mcp_server.safety import CONFIRMATION_REQUIRED, create_once, needs_confirmation, replay
+from app.mcp_server.visuals import VISUAL_GUIDE, CheckedVisual, no_text_art
 from app.models.book import Book
 from app.models.book_assignment import BookAssignment
 from app.models.question import Question
@@ -46,6 +49,7 @@ from app.utils.notes_markdown import markdown_to_notes, notes_to_markdown
 # --- Inputs ----------------------------------------------------------------
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+QuizText = Annotated[Text, AfterValidator(no_text_art)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 Id = Annotated[uuid.UUID, Field(description="The id returned by a list or create tool")]
@@ -66,6 +70,7 @@ Markdown = Annotated[
                       "Notes don't render LaTeX, so write maths in plain text or Unicode, e.g. x², √2, H₂O."),
 ]
 Letter = Literal["A", "B", "C", "D"]
+OptionDrawings = Annotated[dict[Letter, CheckedVisual], Field(min_length=1)]
 
 
 class NewTopic(BaseModel):
@@ -76,19 +81,39 @@ class NewTopic(BaseModel):
     video_end_seconds: int | None = Field(default=None, gt=0, le=MAX_VIDEO_SECONDS, description="Where that part ends")
 
 
-class NewQuestion(BaseModel):
-    question: Text = Field(description="Maths may use LaTeX between dollar signs, e.g. $x^2$. Don't use $ for money.")
-    option_a: Text
-    option_b: Text
-    option_c: Text
-    option_d: Text
+class Drawings(BaseModel):
+    """The visuals of one question. Rules and examples are in visual_guide."""
+    question_visual: CheckedVisual | None = Field(
+        default=None, description="Shown while answering: pictures the situation. Must not show or hint at the answer.")
+    option_visuals: OptionDrawings | None = Field(
+        default=None, description="Only when the options themselves are pictures, such as four graphs. Keyed by letter.")
+    explanation_visual: CheckedVisual | None = Field(
+        default=None, description="Shown with the answer: pictures why it is right. Expected on every question.")
+
+
+class NewQuestion(Drawings):
+    question: QuizText = Field(description="Plain wording without decorative emojis. Maths may use LaTeX between dollar signs, e.g. $x^2$. Don't use $ for money.")
+    option_a: QuizText
+    option_b: QuizText
+    option_c: QuizText
+    option_d: QuizText
     correct_option: Letter = Field(description="The only correct option. Work it out again before sending.")
-    explanation: Text | None = Field(default=None, description="Why that option is correct")
+    explanation: QuizText = Field(description="Why that option is correct, in a sentence or two")
     time_limit_seconds: int = Field(default=60, ge=10, le=300)
 
     @model_validator(mode="after")
     def _options_differ(self):
         _require_different_options([self.option_a, self.option_b, self.option_c, self.option_d])
+        return self
+
+
+class QuestionDrawings(Drawings):
+    question_id: Id
+
+    @model_validator(mode="after")
+    def _has_a_drawing(self):
+        if not (self.question_visual or self.option_visuals or self.explanation_visual):
+            raise ValueError("Send at least one visual for each question.")
         return self
 
 
@@ -195,8 +220,18 @@ def _question_out(q: Question) -> dict:
         "options": {"A": q.option_a, "B": q.option_b, "C": q.option_c, "D": q.option_d},
         "correct_option": q.correct_option, "explanation": q.explanation,
         "time_limit_seconds": q.time_limit_seconds,
-        "has_visuals": any((q.question_visual, q.option_visuals, q.explanation_visual)),
+        "visuals": list(_drawings(q)),
     }
+
+
+def _drawings(q: Question) -> dict[str, dict]:
+    """A question's visuals by slot: question, explanation, or an option's letter."""
+    slots = {"question": q.question_visual, "explanation": q.explanation_visual, **(q.option_visuals or {})}
+    return {slot: visual for slot, visual in slots.items() if visual}
+
+
+def _review_url(topic_id: uuid.UUID) -> str:
+    return f"{settings.TUTOR_PORTAL_URL.rstrip('/')}/self-study/topics/{topic_id}/questions"
 
 
 def _subject_out(s: Subject) -> dict:
@@ -253,16 +288,23 @@ async def list_books(db: AsyncSession, user: User, subject_id: Id) -> dict:
 
 
 async def get_book(db: AsyncSession, user: User, book_id: Id) -> dict:
-    """Show a book with its topics in order, and whether each has notes and how many questions."""
+    """Show a book with its topics in order: notes, number of questions, and how many lack an explanation visual."""
     book = await _get(db, Book, book_id, "Book")
     topics = await topic_service.list_topics(db, book_id)
     ids = [t.id for t in topics]
     notes, questions = await _count_by_topic(db, TopicNotes, ids), await _count_by_topic(db, Question, ids)
+    undrawn = dict((await db.execute(
+        select(Question.topic_id, func.count())
+        .where(Question.topic_id.in_(ids), Question.explanation_visual.is_(None)).group_by(Question.topic_id)
+    )).all())
     return {
         **_book_out(book),
         "assigned_students": await _assigned_count(db, book_id),
         "topics": [
-            {**_topic_out(t), "has_notes": t.id in notes, "question_count": questions.get(t.id, 0)} for t in topics
+            {
+                **_topic_out(t), "has_notes": t.id in notes, "question_count": questions.get(t.id, 0),
+                "questions_without_explanation_visual": undrawn.get(t.id, 0),
+            } for t in topics
         ],
     }
 
@@ -279,10 +321,40 @@ async def get_notes(db: AsyncSession, user: User, topic_id: Id) -> dict:
 async def list_questions(
     db: AsyncSession, user: User, topic_id: Id, page: Annotated[int, Field(ge=1)] = 1,
 ) -> dict:
-    """List a topic's quiz questions with answers, 50 per page."""
+    """List a topic's quiz questions with answers, 50 per page. "visuals" names the slots that have a drawing."""
     await _get(db, Topic, topic_id, "Topic")
     questions, total, _, _, pages = await quiz_service.list_questions(db, topic_id=topic_id, page=page, page_size=50)
-    return {"total": total, "page": page, "total_pages": pages, "questions": [_question_out(q) for q in questions]}
+    return {
+        "total": total, "page": page, "total_pages": pages, "review_url": _review_url(topic_id),
+        "questions": [_question_out(q) for q in questions],
+    }
+
+
+async def get_visuals(db: AsyncSession, user: User, question_id: Id) -> dict:
+    """Read the code of a question's visuals, for example to fix one."""
+    question = await _get(db, Question, question_id, "Question")
+    _require_topic_question(question)
+    return {"id": str(question.id), "question": question.question_text, "visuals": _drawings(question)}
+
+
+async def visual_guide(db: AsyncSession, user: User) -> dict:
+    """How to draw quiz visuals: which slot and type to use, the rules, and worked examples.
+
+    Read it once before the first add_questions or set_visuals of a conversation.
+    """
+    return {"guide": VISUAL_GUIDE}
+
+
+async def check_videos(
+    db: AsyncSession, user: User, urls: Annotated[list[Url], Field(min_length=1, max_length=30)],
+) -> dict:
+    """Look up the title of YouTube and Vimeo links. Do this before create_topics or change_topic_video.
+
+    If a title doesn't fit its topic or class, or one video covers several topics, ask the tutor.
+    """
+    # Nothing here needs the database, so don't hold a connection while waiting.
+    await db.commit()
+    return {"videos": await videos.look_up(urls)}
 
 
 async def list_students(
@@ -351,10 +423,14 @@ async def create_book(
 async def create_topics(
     db: AsyncSession, user: User, book_id: Id,
     topics: Annotated[list[NewTopic], Field(min_length=1, max_length=50)],
-    request_id: RequestId, confirmation_code: ConfirmationCode = None,
+    request_id: RequestId,
+    same_video_is_intended: Annotated[bool, Field(
+        description="True only if the tutor said that several topics should play the same part of one video")] = False,
+    confirmation_code: ConfirmationCode = None,
 ) -> dict:
     """Add topics to the end of a book, in the order given. Each needs a video or image link from the tutor.
 
+    If one video covers several topics, give each its own start and end time.
     Asks for confirmation if the book is already assigned, because students see new topics immediately.
     """
     items = [t.model_dump() for t in topics]
@@ -362,6 +438,11 @@ async def create_topics(
     if done := await replay(db, user, request_id, "create_topics", args):
         return done
     book = await _get(db, Book, book_id, "Book")
+    for item in items:
+        for url in filter(None, (item["video_url"], item["image_url"])):
+            videos.refuse_placeholder(url)
+    if not same_video_is_intended:
+        _refuse_repeated_video(await topic_service.list_topics(db, book_id), topics)
     if assigned := await _assigned_count(db, book_id):
         if ask := needs_confirmation(
             user=user, tool="create_topics", change=args, state=None, code=confirmation_code,
@@ -377,6 +458,20 @@ async def create_topics(
         created = await topic_service.create_topics(db, book_id, items)
         return {"id": str(book_id), "title": book.title, "topics": [_topic_out(t) for t in created]}
     return await create_once(db, user, request_id, "create_topics", args, create)
+
+
+def _refuse_repeated_video(existing: list[Topic], new: list[NewTopic]) -> None:
+    seen: dict[tuple, str] = {}
+    for topic in (*existing, *new):
+        if not topic.video_url:
+            continue
+        part = (videos.video_key(topic.video_url), topic.video_start_seconds or 0, topic.video_end_seconds)
+        if topic in new and part in seen:
+            raise ValueError(
+                f"'{topic.title}' would play exactly the same video as '{seen[part]}'. Ask the tutor for the start and "
+                "end time of each topic's part, or for another video. Set same_video_is_intended only if they want this."
+            )
+        seen.setdefault(part, topic.title)
 
 
 async def create_notes(db: AsyncSession, user: User, topic_id: Id, title: Title, markdown: Markdown) -> dict:
@@ -398,9 +493,12 @@ async def add_questions(
     questions: Annotated[list[NewQuestion], Field(min_length=1, max_length=50)],
     request_id: RequestId, confirmation_code: ConfirmationCode = None,
 ) -> dict:
-    """Add multiple-choice questions to the end of a topic's quiz. Vary which option is correct.
+    """Add multiple-choice questions, with their visuals, to the end of a topic's quiz.
 
+    Read visual_guide first. Send 3 to 5 questions per call, because drawings are long. Every question needs an
+    explanation_visual; add a question_visual when there is something to picture. Vary which option is correct.
     Asks for confirmation if the book is already assigned, because the quiz changes for students immediately.
+    For such a book, add the questions without visuals first, then draw them with set_visuals.
     """
     args = [str(topic_id), [q.model_dump() for q in questions]]
     if done := await replay(db, user, request_id, "add_questions", args):
@@ -410,7 +508,10 @@ async def add_questions(
         if ask := needs_confirmation(
             user=user, tool="add_questions", change=args, state=None, code=confirmation_code,
             preview={
-                "topic": topic.title, "questions": [q.model_dump() for q in questions], "assigned_students": assigned,
+                "topic": topic.title, "assigned_students": assigned,
+                "questions": [
+                    {**q.model_dump(exclude=set(Drawings.model_fields)), "visuals": list(_sent_slots(q))} for q in questions
+                ],
                 "effect": "The quiz changes for students immediately. If the topic had no quiz before, "
                           "students must now complete it to unlock the next topic.",
             },
@@ -421,11 +522,24 @@ async def add_questions(
         created = await quiz_service.bulk_create_questions(db, topic_id=topic_id, questions_data=[
             {("question_text" if k == "question" else k): v for k, v in q.model_dump().items()} for q in questions
         ])
+        undrawn = [str(q.id) for q in created if not q.explanation_visual]
         return {
             "id": str(topic_id), "title": topic.title, "added": len(created),
-            "question_ids": [str(q.id) for q in created],
+            "question_ids": [str(q.id) for q in created], "review_url": _review_url(topic_id),
+            **({
+                "without_explanation_visual": undrawn,
+                "next_step": "These questions have no drawing that explains the answer. Add one to each with set_visuals.",
+            } if undrawn else {}),
         }
     return await create_once(db, user, request_id, "add_questions", args, create)
+
+
+def _sent_slots(drawings: Drawings) -> dict[str, dict]:
+    slots = {
+        "question": drawings.question_visual, "explanation": drawings.explanation_visual,
+        **(drawings.option_visuals or {}),
+    }
+    return {slot: visual.model_dump() for slot, visual in slots.items() if visual}
 
 
 # --- Low-risk edits --------------------------------------------------------
@@ -458,7 +572,7 @@ async def rename_topic(db: AsyncSession, user: User, topic_id: Id, title: Title)
     return _topic_out(await topic_service.update_topic(db, topic, title=title))
 
 
-async def update_explanation(db: AsyncSession, user: User, question_id: Id, explanation: Text) -> dict:
+async def update_explanation(db: AsyncSession, user: User, question_id: Id, explanation: QuizText) -> dict:
     """Change the explanation shown with a question's answer. Doesn't change the question or its answer."""
     question = await _get(db, Question, question_id, "Question")
     _require_topic_question(question)
@@ -518,6 +632,7 @@ async def change_topic_video(
     if new == old:
         return {**_topic_out(topic), "already_done": True}
     book_service.validate_url(video_url)
+    videos.refuse_placeholder(video_url)
     topic_service.validate_video_segment(*new)
     fields = ("video_url", "video_start_seconds", "video_end_seconds")
     if ask := needs_confirmation(
@@ -535,23 +650,24 @@ async def change_topic_video(
 
 
 async def change_question(
-    db: AsyncSession, user: User, question_id: Id, question: Text | None = None,
-    option_a: Text | None = None, option_b: Text | None = None,
-    option_c: Text | None = None, option_d: Text | None = None,
-    correct_option: Letter | None = None, explanation: Text | None = None,
+    db: AsyncSession, user: User, question_id: Id, question: QuizText | None = None,
+    option_a: QuizText | None = None, option_b: QuizText | None = None,
+    option_c: QuizText | None = None, option_d: QuizText | None = None,
+    correct_option: Letter | None = None, explanation: QuizText | None = None,
+    time_limit_seconds: Annotated[int | None, Field(ge=10, le=300)] = None,
     confirmation_code: ConfirmationCode = None,
 ) -> dict:
-    """Change a question's text, options or correct answer. Leave a field out to keep it.
+    """Change a question's text, options, correct answer or time limit. Leave a field out to keep it.
 
     Always asks for confirmation. Scores of students who already took the quiz are not recalculated.
-    If has_visuals is true, warn the tutor that the drawings don't change and may no longer match;
-    they are edited in the tutor portal.
+    Its visuals don't change with it: if they no longer match, redraw them with set_visuals.
     """
     item = await _get(db, Question, question_id, "Question")
     _require_topic_question(item)
     sent = {
         "question_text": question, "option_a": option_a, "option_b": option_b, "option_c": option_c,
         "option_d": option_d, "correct_option": correct_option, "explanation": explanation,
+        "time_limit_seconds": time_limit_seconds,
     }
     changes = {k: v for k, v in sent.items() if v is not None and v != getattr(item, k)}
     if not changes:
@@ -567,6 +683,63 @@ async def change_question(
     ):
         return ask
     return _question_out(await quiz_service.update_question(db, item, changes))
+
+
+async def set_visuals(
+    db: AsyncSession, user: User, topic_id: Id,
+    drawings: Annotated[list[QuestionDrawings], Field(min_length=1, max_length=10)],
+    confirmation_code: ConfirmationCode = None,
+) -> dict:
+    """Draw visuals for questions that are already in a topic's quiz. Slots you leave out stay as they are.
+
+    Read visual_guide first, and list_questions to see what each question asks and which slots are empty.
+    Send 3 to 5 questions per call. Asks for confirmation only if a drawing would replace an existing one.
+    Visuals can be removed only in the tutor portal.
+    """
+    topic = await _get(db, Topic, topic_id, "Topic")
+    ids = [d.question_id for d in drawings]
+    if len(set(ids)) < len(ids):
+        raise ValueError("Send each question only once.")
+    questions = {q.id: q for q in (await db.execute(
+        select(Question).where(Question.id.in_(ids), Question.topic_id == topic_id)
+    )).scalars()}
+    if missing := [str(i) for i in ids if i not in questions]:
+        raise ValueError(f"Not questions of this topic: {', '.join(missing)}. Use ids from list_questions.")
+
+    new = {str(d.question_id): _sent_slots(d) for d in drawings}
+    old = {str(q.id): _drawings(q) for q in questions.values()}
+    replaced = {
+        i: {slot: old[i][slot] for slot, visual in slots.items() if old[i].get(slot, visual) != visual}
+        for i, slots in new.items()
+    }
+    if any(replaced.values()):
+        if ask := needs_confirmation(
+            user=user, tool="set_visuals", change=[str(topic_id), new], state=replaced, code=confirmation_code,
+            preview={
+                "topic": topic.title,
+                "replaces": [
+                    {"question": questions[uuid.UUID(i)].question_text, "visuals": list(slots)}
+                    for i, slots in replaced.items() if slots
+                ],
+                "effect": "The current drawings are permanently overwritten.",
+            },
+        ):
+            return ask
+    await quiz_service.update_questions(db, [
+        (questions[uuid.UUID(i)], _visual_fields({**old[i], **slots})) for i, slots in new.items()
+    ])
+    return {
+        "id": str(topic.id), "title": topic.title, "review_url": _review_url(topic_id),
+        "questions": [{"id": str(i), "visuals": list(_drawings(questions[i]))} for i in ids],
+    }
+
+
+def _visual_fields(slots: dict[str, dict]) -> dict:
+    options = {letter: slots[letter] for letter in "ABCD" if letter in slots}
+    return {
+        "question_visual": slots.get("question"), "option_visuals": options or None,
+        "explanation_visual": slots.get("explanation"),
+    }
 
 
 async def assign_book(
@@ -622,6 +795,8 @@ READ = [
     (get_book, "Show a book and its topics"),
     (get_notes, "Read topic notes"),
     (list_questions, "List quiz questions"),
+    (get_visuals, "Read a question's visuals"),
+    (visual_guide, "How to draw quiz visuals"),
     (list_students, "List students"),
 ]
 
@@ -639,6 +814,7 @@ WRITE = [
     (replace_notes, "Replace topic notes", "topics", True),
     (change_topic_video, "Change a topic's video", "topics", True),
     (change_question, "Change a quiz question", "questions", True),
+    (set_visuals, "Draw visuals for quiz questions", "topics", True),
     (assign_book, "Assign a book to students", "books", True),
 ]
 
@@ -646,6 +822,8 @@ WRITE = [
 def register_tools(server: MCPServer) -> None:
     for fn, title in READ:
         _add(server, fn, _reader(fn), title, ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    _add(server, check_videos, _reader(check_videos), "Check video links",
+         ToolAnnotations(read_only_hint=True, open_world_hint=True))
     for fn, title, target, destructive in WRITE:
         _add(server, fn, _writer(fn, target), title, ToolAnnotations(
             read_only_hint=False, destructive_hint=destructive, idempotent_hint=True, open_world_hint=False,

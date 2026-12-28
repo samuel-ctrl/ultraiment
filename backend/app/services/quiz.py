@@ -131,15 +131,22 @@ async def get_question(db: AsyncSession, question_id: uuid.UUID) -> Question | N
 async def update_question(db: AsyncSession, question: Question, changes: dict) -> Question:
     """Apply the fields the client sent. None clears an optional field (image,
     explanation, visual) and is ignored for a required one."""
+    await update_questions(db, [(question, changes)])
+    return question
+
+
+async def update_questions(db: AsyncSession, updates: list[tuple[Question, dict]]) -> None:
+    """Like update_question for several questions. All are saved, or none."""
     columns = Question.__table__.columns
-    for field, value in changes.items():
-        if value is None and not columns[field].nullable:
-            continue
-        setattr(question, field, value)
+    for question, changes in updates:
+        for field, value in changes.items():
+            if value is None and not columns[field].nullable:
+                continue
+            setattr(question, field, value)
 
     await db.commit()
-    await db.refresh(question)
-    return question
+    for question, _ in updates:
+        await db.refresh(question)
 
 
 async def delete_question(db: AsyncSession, question: Question) -> None:

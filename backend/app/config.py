@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     # Public address of this backend, e.g. https://api.example.com. Turns on the
     # Claude connector at <address>/mcp. Empty = connector off.
     MCP_PUBLIC_URL: str = ""
+    # Where Claude sends tutors to review what it made.
+    TUTOR_PORTAL_URL: str = "https://staff-ultraiment.pages.dev"
 
     @property
     def mcp_base_url(self) -> str:

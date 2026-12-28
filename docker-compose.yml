@@ -27,6 +27,7 @@ services:
       ADMIN_BASIC_USER: ${ADMIN_BASIC_USER}
       ADMIN_BASIC_PASS: ${ADMIN_BASIC_PASS}
       MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      TUTOR_PORTAL_URL: ${TUTOR_PORTAL_URL:-https://staff-ultraiment.pages.dev}
     depends_on:
       postgres:
         condition: service_healthy

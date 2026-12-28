@@ -93,6 +93,7 @@ ACTION_LABELS: dict[str, str] = {
     "mcp_replace_notes": "Replaced topic notes (Claude)",
     "mcp_change_topic_video": "Changed topic video (Claude)",
     "mcp_change_question": "Changed question (Claude)",
+    "mcp_set_visuals": "Added question visuals (Claude)",
     "mcp_assign_book": "Assigned book (Claude)",
 
     # settings

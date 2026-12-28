@@ -12,6 +12,7 @@ import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy import func, select, update
 
+from app.mcp_server import videos
 from app.mcp_server.server import mcp_app
 from app.models.activity_log import ActivityLog
 from app.models.book import Book
@@ -157,7 +158,7 @@ class TestSignIn:
     async def test_full_sign_in(self, client, tutor):
         _, tokens = await connect(client)
         resp = await rpc(client, tokens["access_token"], "tools/list")
-        assert len(resp.json()["result"]["tools"]) == 19
+        assert len(resp.json()["result"]["tools"]) == 23
 
     @pytest.mark.parametrize("uri", [
         "https://evil.example/cb", "https://claude.ai.evil.example/api/mcp/auth_callback",
@@ -268,11 +269,13 @@ class TestCreate:
         assert listed["standards"] == ["10"]
         book = await call("create_book", subject_id=listed["subjects"][0]["id"], title="Forces", standard="10", request_id=rid())
         made = await call("create_topics", book_id=book["id"], request_id=rid(), topics=[
-            {"title": t, "video_url": VIDEO} for t in ("One", "Two", "Three")])
+            {"title": t, "video_url": VIDEO, "video_start_seconds": i * 60, "video_end_seconds": i * 60 + 60}
+            for i, t in enumerate(("One", "Two", "Three"))])
         first = made["topics"][0]["id"]
         await call("create_notes", topic_id=first, title="Notes", markdown="# Hi\n\n- a\n- b")
         added = await call("add_questions", topic_id=first, questions=[QUESTION] * 2, request_id=rid())
         assert added["added"] == 2
+        assert added["review_url"].endswith(f"/self-study/topics/{first}/questions")
 
         shown = await call("get_book", book_id=book["id"])
         assert [(t["title"], t["has_notes"], t["question_count"]) for t in shown["topics"]] == [
@@ -308,7 +311,7 @@ class TestCreate:
 
     async def test_failed_create_saves_nothing_and_can_be_retried(self, call, content, db):
         request_id = rid()
-        topics = [{"title": "A", "video_url": VIDEO}, {"title": "B"}]
+        topics = [{"title": "A", "video_url": VIDEO, "video_end_seconds": 60}, {"title": "B"}]
         assert "Topic 2 ('B')" in await call("create_topics", book_id=str(content.id), topics=topics, request_id=request_id)
         assert await count(db, Topic) == 0
         topics[1]["video_url"] = VIDEO
@@ -378,6 +381,114 @@ class TestEdit:
         ask = await call("change_topic_video", **args)
         done = await call("change_topic_video", **args, confirmation_code=ask["confirmation_code"])
         assert done["video_url"] == args["video_url"] and done["video_end_seconds"] is None
+
+
+def drawing(label="Why"):
+    return {"type": "svg", "code": f'<svg viewBox="0 0 480 300"><text x="20" y="40" style="fill:var(--ink)">{label}</text></svg>'}
+
+
+class TestVisuals:
+    @pytest_asyncio.fixture
+    async def topic(self, call, content):
+        return (await call("create_topics", book_id=str(content.id), request_id=rid(),
+                           topics=[{"title": "A", "video_url": VIDEO}]))["topics"][0]["id"]
+
+    async def test_questions_are_saved_with_their_visuals(self, call, topic, db):
+        options = {letter: drawing(letter) for letter in "ABCD"}
+        added = await call("add_questions", topic_id=topic, request_id=rid(), questions=[
+            {**QUESTION, "question_visual": drawing("Q"), "option_visuals": options, "explanation_visual": drawing()},
+            QUESTION])
+        assert added["without_explanation_visual"] == added["question_ids"][1:]
+        row = await db.get(Question, uuid.UUID(added["question_ids"][0]))
+        assert (row.question_visual, row.option_visuals, row.explanation_visual) == (drawing("Q"), options, drawing())
+
+        listed = (await call("list_questions", topic_id=topic))["questions"]
+        assert [q["visuals"] for q in listed] == [["question", "explanation", "A", "B", "C", "D"], []]
+        assert (await call("get_visuals", question_id=added["question_ids"][0]))["visuals"]["question"] == drawing("Q")
+
+    async def test_empty_slots_are_filled_and_others_kept(self, call, topic, content):
+        ids = (await call("add_questions", topic_id=topic, request_id=rid(), questions=[
+            {**QUESTION, "question_visual": drawing("Q")}, QUESTION]))["question_ids"]
+        done = await call("set_visuals", topic_id=topic, drawings=[
+            {"question_id": ids[0], "explanation_visual": drawing()},
+            {"question_id": ids[1], "option_visuals": {"A": drawing("A")}}])
+        assert [q["visuals"] for q in done["questions"]] == [["question", "explanation"], ["A"]]
+        shown = (await call("get_book", book_id=str(content.id)))["topics"][0]
+        assert shown["questions_without_explanation_visual"] == 1
+
+    async def test_replacing_a_visual_needs_confirmation(self, call, topic):
+        question = (await call("add_questions", topic_id=topic, request_id=rid(), questions=[
+            {**QUESTION, "explanation_visual": drawing("old")}]))["question_ids"][0]
+        args = dict(topic_id=topic, drawings=[{"question_id": question, "explanation_visual": drawing("new")}])
+        ask = await call("set_visuals", **args)
+        assert ask["preview"]["replaces"] == [{"question": QUESTION["question"], "visuals": ["explanation"]}]
+        assert (await call("get_visuals", question_id=question))["visuals"]["explanation"] == drawing("old")
+        await call("set_visuals", **args, confirmation_code=ask["confirmation_code"])
+        assert (await call("get_visuals", question_id=question))["visuals"]["explanation"] == drawing("new")
+        assert "status" not in await call("set_visuals", **args)  # the same drawing again replaces nothing
+
+    async def test_set_visuals_refuses_other_topics_and_empty_calls(self, call, topic):
+        assert "Not questions of this topic" in await call(
+            "set_visuals", topic_id=topic, drawings=[{"question_id": rid(), "explanation_visual": drawing()}])
+        assert "at least one visual" in await call("set_visuals", topic_id=topic, drawings=[{"question_id": rid()}])
+
+    async def test_broken_visuals_and_text_art_are_explained(self, call, topic, db):
+        broken = {"type": "svg", "code": "<svg viewBox='0 0 480 300'><g></svg>"}
+        assert "not well-formed" in await call(
+            "add_questions", topic_id=topic, request_id=rid(), questions=[{**QUESTION, "explanation_visual": broken}])
+        assert "picture made of characters" in await call(
+            "add_questions", topic_id=topic, request_id=rid(), questions=[{**QUESTION, "question": "Balance? 🔴━━━🔺━🔵"}])
+        assert await count(db, Question) == 0
+
+    async def test_assigned_book_preview_leaves_out_the_code(self, call, topic, content, student, tutor, db):
+        db.add(BookAssignment(book_id=content.id, student_id=student.id, assigned_by=tutor.id))
+        await db.commit()
+        ask = await call("add_questions", topic_id=topic, request_id=rid(), questions=[
+            {**QUESTION, "explanation_visual": drawing()}])
+        assert ask["preview"]["questions"][0]["visuals"] == ["explanation"] and "<svg" not in json.dumps(ask)
+
+    async def test_guide_is_available(self, call):
+        assert "explanation_visual" in (await call("visual_guide"))["guide"]
+
+
+class TestVideos:
+    async def test_topics_may_not_repeat_the_same_video(self, call, content, db):
+        same = [{"title": "A", "video_url": VIDEO}, {"title": "B", "video_url": "https://youtu.be/dQw4w9WgXcQ?si=x"}]
+        args = dict(book_id=str(content.id), request_id=rid())
+        assert "exactly the same video as 'A'" in await call("create_topics", topics=same, **args)
+        parts = [{**same[0], "video_end_seconds": 60}, {**same[1], "video_start_seconds": 60}]
+        assert len((await call("create_topics", topics=parts, **args))["topics"]) == 2
+        again = dict(book_id=str(content.id), topics=[{"title": "C", "video_url": VIDEO, "video_end_seconds": 60}])
+        assert "exactly the same video as 'A'" in await call("create_topics", **again, request_id=rid())
+        assert "topics" in await call("create_topics", **again, request_id=rid(), same_video_is_intended=True)
+
+    async def test_example_links_are_refused(self, call, content):
+        assert "example link" in await call("create_topics", book_id=str(content.id), request_id=rid(),
+                                            topics=[{"title": "A", "video_url": "https://www.example.com/v"}])
+
+    async def test_check_videos(self, call, monkeypatch):
+        asked = []
+
+        class Site:
+            def __init__(self, **_): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *_): pass
+
+            async def get(self, address, params):
+                asked.append(address)
+                if "timeout" in params["url"]:
+                    raise videos.httpx2.ConnectTimeout("slow")
+                if "missing" in params["url"]:
+                    return videos.httpx2.Response(400, text="Bad Request")
+                return videos.httpx2.Response(200, json={"title": "Motion", "author_name": "Teacher"})
+        monkeypatch.setattr(videos.httpx2, "AsyncClient", Site)
+        found = (await call("check_videos", urls=[
+            VIDEO, "https://youtu.be/missing", "https://vimeo.com/timeout",
+            "https://youtube.com.evil.example/x", "https://example.com/v", "http://[broken"]))["videos"]
+        assert [v["status"] for v in found] == [
+            "found", "not_found", "not_checked", "not_checked", "not_found", "not_found"]
+        assert found[0]["title"] == "Motion"
+        assert set(asked) == {"https://www.youtube.com/oembed", "https://vimeo.com/api/oembed.json"}
 
 
 class TestActivityLog:
