@@ -68,9 +68,11 @@ def validate_and_clean_content(content: dict) -> dict:
 
 async def _next_position(db: AsyncSession, book_id: uuid.UUID) -> int:
     result = await db.execute(
-        select(func.coalesce(func.max(Topic.position), -1)).where(Topic.book_id == book_id)
+        select(func.max(Topic.position)).where(Topic.book_id == book_id)
     )
-    return (result.scalar() or -1) + 1
+    last = result.scalar()
+    # Compare with None: 0 is a real position (the first topic).
+    return 0 if last is None else last + 1
 
 
 async def create_topic(
@@ -113,6 +115,28 @@ async def create_topic(
     return topic
 
 
+async def create_topics(db: AsyncSession, book_id: uuid.UUID, items: list[dict]) -> list[Topic]:
+    """Add topics to the end of a book, in order. All of them are saved, or none."""
+    for n, item in enumerate(items, 1):
+        try:
+            if not item.get("video_url") and not item.get("image_url"):
+                raise ValueError("A topic must have at least a video_url or an image_url")
+            for key in ("video_url", "image_url"):
+                if item.get(key):
+                    validate_url(item[key])
+            validate_video_segment(
+                item.get("video_url"), item.get("video_start_seconds"), item.get("video_end_seconds")
+            )
+        except ValueError as e:
+            raise ValueError(f"Topic {n} ('{item['title']}'): {e}")
+
+    first = await _next_position(db, book_id)
+    topics = [Topic(book_id=book_id, position=first + i, **item) for i, item in enumerate(items)]
+    db.add_all(topics)
+    await db.commit()
+    return topics
+
+
 async def get_topic(db: AsyncSession, topic_id: uuid.UUID) -> Topic | None:
     result = await db.execute(select(Topic).where(Topic.id == topic_id))
     return result.scalar_one_or_none()
@@ -120,7 +144,8 @@ async def get_topic(db: AsyncSession, topic_id: uuid.UUID) -> Topic | None:
 
 async def list_topics(db: AsyncSession, book_id: uuid.UUID) -> list[Topic]:
     result = await db.execute(
-        select(Topic).where(Topic.book_id == book_id).order_by(Topic.position.asc())
+        # created_at breaks ties: older topics may share position 0.
+        select(Topic).where(Topic.book_id == book_id).order_by(Topic.position.asc(), Topic.created_at.asc())
     )
     return list(result.scalars().all())
 

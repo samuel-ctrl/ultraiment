@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.dependencies import get_db
 from app.models.user import User, UserType
+from app.services.oauth import revoke_user_grants
 from app.utils.password import hash_password
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -67,6 +68,7 @@ async def seed_super_user(
     if existing:
         existing.name = payload.name
         existing.password_hash = hash_password(payload.password)
+        await revoke_user_grants(db, existing.id)
         await db.commit()
         return SeedSuperUserResponse(action="updated", login_id=payload.login_id)
 

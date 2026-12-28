@@ -26,6 +26,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001}
       ADMIN_BASIC_USER: ${ADMIN_BASIC_USER}
       ADMIN_BASIC_PASS: ${ADMIN_BASIC_PASS}
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

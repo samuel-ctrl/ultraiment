@@ -9,6 +9,7 @@ ACTION_LABELS: dict[str, str] = {
     "login": "Logged in",
     "login_failed": "Failed login",
     "change_pwd": "Changed password",
+    "mcp_connect": "Connected Claude",
     "unauthenticated_request": "Unauthenticated request",
 
     # students
@@ -78,6 +79,21 @@ ACTION_LABELS: dict[str, str] = {
     "create_section_endpoint": "Created section",
     "update_section_endpoint": "Updated section",
     "delete_section_endpoint": "Deleted section",
+
+    # Claude connector (app/mcp_server/tools.py)
+    "mcp_create_subject": "Created subject (Claude)",
+    "mcp_create_book": "Created book (Claude)",
+    "mcp_create_topics": "Created topics (Claude)",
+    "mcp_create_notes": "Created topic notes (Claude)",
+    "mcp_add_questions": "Added questions (Claude)",
+    "mcp_update_subject": "Updated subject (Claude)",
+    "mcp_update_book": "Updated book (Claude)",
+    "mcp_rename_topic": "Renamed topic (Claude)",
+    "mcp_update_explanation": "Updated question explanation (Claude)",
+    "mcp_replace_notes": "Replaced topic notes (Claude)",
+    "mcp_change_topic_video": "Changed topic video (Claude)",
+    "mcp_change_question": "Changed question (Claude)",
+    "mcp_assign_book": "Assigned book (Claude)",
 
     # settings
     "update_tutor_contact": "Updated tutor contact",

@@ -10,6 +10,7 @@ sqlite3.register_converter("UUID", lambda b: uuid.UUID(b.decode()))
 
 # Set env vars BEFORE importing app modules
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+os.environ["MCP_PUBLIC_URL"] = "http://test"
 
 import pytest
 import pytest_asyncio

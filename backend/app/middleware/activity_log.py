@@ -40,6 +40,13 @@ SKIP_PATHS: set[str] = {
     "/api/streak/usage",
     # Deprecated alias for /usage, kept one release for in-flight bundles.
     "/api/streak/heartbeat",
+    # Claude connector: every call is a POST, including reads. The tools log
+    # their own changes, and sign-in logs itself.
+    "/mcp",
+    "/oauth/register",
+    "/oauth/authorize",
+    "/oauth/token",
+    "/oauth/revoke",
 }
 
 

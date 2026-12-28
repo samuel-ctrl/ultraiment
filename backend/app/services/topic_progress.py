@@ -43,7 +43,7 @@ async def get_topic_progress(
     """
     # 1. Fetch topics ordered by position
     topics_result = await db.execute(
-        select(Topic).where(Topic.book_id == book_id).order_by(Topic.position.asc())
+        select(Topic).where(Topic.book_id == book_id).order_by(Topic.position.asc(), Topic.created_at.asc())
     )
     topics = list(topics_result.scalars().all())
 

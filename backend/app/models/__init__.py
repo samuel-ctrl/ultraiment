@@ -21,6 +21,7 @@ from app.models.app_setting import AppSetting
 from app.models.test_set_leaderboard import TestSetLeaderboardEntry
 from app.models.activity_log import ActivityLog
 from app.models.student_daily_activity import StudentDailyActivity
+from app.models.mcp import McpRequest, OAuthClient, OAuthGrant, OAuthSecret
 
 __all__ = [
     "AuditBase", "User", "Subject", "Book", "BookAssignment",
@@ -32,4 +33,5 @@ __all__ = [
     "Doubt", "DoubtComment", "Notification", "Standard", "Section",
     "AppSetting", "TestSetLeaderboardEntry", "ActivityLog",
     "StudentDailyActivity",
+    "McpRequest", "OAuthClient", "OAuthGrant", "OAuthSecret",
 ]

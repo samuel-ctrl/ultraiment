@@ -153,3 +153,11 @@ async def test_student_sees_the_segment(
     resp = await client.get(f"/api/topics/{created.json()['id']}", headers=student_headers(student))
     assert resp.status_code == 200
     assert (resp.json()["video_start_seconds"], resp.json()["video_end_seconds"]) == (60, 300)
+
+
+async def test_new_topics_keep_their_order(client: AsyncClient, tutor: User, book: Book):
+    """Position 0 was once mistaken for "no topics yet", so every topic got position 0."""
+    positions = [
+        (await _create(client, tutor, book, title=t, video_url=VIDEO_URL)).json()["position"] for t in "ABC"
+    ]
+    assert positions == [0, 1, 2]

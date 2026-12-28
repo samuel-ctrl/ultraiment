@@ -4,8 +4,10 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.book import Book
 from app.models.book_assignment import BookAssignment
 from app.models.user import User
+from app.services.notification_service import create_and_notify
 
 
 async def assign_book(
@@ -33,6 +35,22 @@ async def assign_book(
         db.add(assignment)
         created_ids.append(student_id)
     await db.commit()
+    return created_ids
+
+
+async def assign_book_and_notify(
+    db: AsyncSession, book_id: uuid.UUID, student_ids: list[uuid.UUID], tutor: User,
+) -> list[uuid.UUID]:
+    """Assign a book and tell each newly assigned student. Returns their ids."""
+    created_ids = await assign_book(db, book_id=book_id, student_ids=student_ids, tutor_id=tutor.id)
+    if created_ids:
+        book = (await db.execute(select(Book).where(Book.id == book_id))).scalar_one()
+        for sid in created_ids:
+            await create_and_notify(
+                db, recipient_id=sid, sender_id=tutor.id,
+                message=f"{tutor.name} assigned you book: '{book.title}'",
+                notification_type="book_assigned", reference_id=book_id,
+            )
     return created_ids
 
 

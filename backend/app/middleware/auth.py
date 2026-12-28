@@ -31,10 +31,13 @@ PUBLIC_PATHS: set[str] = {
     "/openapi.json",
     "/redoc",
     "/api/auth/login",
+    # Checks its own tokens (app/mcp_server). Regular JWTs don't work there,
+    # and its tokens don't work on the API.
+    "/mcp",
 }
 
 # Prefixes that don't require authentication
-PUBLIC_PREFIXES: tuple[str, ...] = ("/api/admin",)
+PUBLIC_PREFIXES: tuple[str, ...] = ("/api/admin", "/oauth/", "/.well-known/oauth-")
 
 
 class AuthMiddleware(BaseHTTPMiddleware):

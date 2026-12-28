@@ -8,6 +8,17 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001"
     ADMIN_BASIC_USER: str = ""
     ADMIN_BASIC_PASS: str = ""
+    # Public address of this backend, e.g. https://api.example.com. Turns on the
+    # Claude connector at <address>/mcp. Empty = connector off.
+    MCP_PUBLIC_URL: str = ""
+
+    @property
+    def mcp_base_url(self) -> str:
+        return self.MCP_PUBLIC_URL.rstrip("/")
+
+    @property
+    def mcp_resource_url(self) -> str:
+        return f"{self.mcp_base_url}/mcp"
 
     class Config:
         env_file = ".env"

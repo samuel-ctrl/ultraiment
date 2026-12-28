@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
+from app.services.oauth import revoke_user_grants
 from app.utils.jwt import create_token
 from app.utils.password import hash_password, verify_password
 
@@ -20,6 +21,7 @@ async def change_password(db: AsyncSession, user: User, old_password: str, new_p
         return False
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
+    await revoke_user_grants(db, user.id)
     await db.commit()
     await db.refresh(user)
     return True

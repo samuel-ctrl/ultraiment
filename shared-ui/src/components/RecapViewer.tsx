@@ -134,7 +134,7 @@ export default function RecapViewer({ content, title }: RecapViewerProps) {
             case "listItem":
               return (
                 <li key={key}>
-                  {renderInline(node.content || [])}
+                  {renderBlockChildren(node.content || [])}
                 </li>
               );
 
@@ -176,7 +176,7 @@ export default function RecapViewer({ content, title }: RecapViewerProps) {
             case "blockquote":
               return (
                 <blockquote key={key} className="border-l-4 border-primary-400 pl-4 py-1 mb-4 italic text-gray-600 dark:text-gray-400">
-                  {renderInline(node.content || [])}
+                  {renderBlockChildren(node.content || [])}
                 </blockquote>
               );
 
@@ -188,6 +188,22 @@ export default function RecapViewer({ content, title }: RecapViewerProps) {
           }
         });
       };
+
+      // List items and quotes hold blocks (paragraphs, nested lists), not text.
+      const renderBlockChildren = (nodes: any[]): React.ReactNode[] =>
+        nodes.map((node, idx) => {
+          const key = `child-${node?.type}-${idx}`;
+          if (node?.type === "paragraph") {
+            const inline = renderInline(node.content || []);
+            return idx === 0
+              ? <span key={key}>{inline}</span>
+              : <p key={key} className="mt-2">{inline}</p>;
+          }
+          if (node?.type === "text" || node?.type === "hardBreak") {
+            return <span key={key}>{renderInline([node])}</span>;
+          }
+          return <div key={key}>{renderNodes([node])}</div>;
+        });
 
       const renderInline = (nodes: any[]): React.ReactNode[] => {
         return nodes.map((node, idx) => {

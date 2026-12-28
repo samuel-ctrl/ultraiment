@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.routing import Route
 import app.audit  # noqa: F401 — registers SQLAlchemy audit event listener
 from app.config import settings
 from app.database import async_session
 from app.middleware.activity_log import ActivityLogMiddleware
+from app.mcp_server.server import mcp_app
 from app.middleware.auth import AuthMiddleware
-from app.routers import activity_logs, admin, assignments, auth, books, dashboard, doubts, live_quiz, lookups, notifications, progress, quiz, quiz_sets, settings as settings_router, streak, students, subjects, test, test_sets, topics, ws
+from app.routers import activity_logs, admin, assignments, auth, books, dashboard, doubts, live_quiz, lookups, notifications, oauth, progress, quiz, quiz_sets, settings as settings_router, streak, students, subjects, test, test_sets, topics, ws
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +48,8 @@ async def run_migrations():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_migrations()
-    yield
+    async with mcp_app.run():
+        yield
 
 
 app = FastAPI(title="ultrAIment Self-Study Platform", lifespan=lifespan, redirect_slashes=False)
@@ -94,6 +97,11 @@ app.include_router(settings_router.router)
 app.include_router(ws.router)
 app.include_router(admin.router)
 app.include_router(activity_logs.router)
+
+# Claude connector: sign-in routes plus the MCP endpoint itself.
+if settings.MCP_PUBLIC_URL:
+    app.include_router(oauth.router)
+    app.router.routes.append(Route("/mcp", endpoint=mcp_app))
 
 
 @app.get("/")

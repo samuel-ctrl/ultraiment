@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ultraiment": {
+      "type": "http",
+      "url": "https://edutrack-api-55kb.onrender.com/mcp"
+    }
+  }
+}
