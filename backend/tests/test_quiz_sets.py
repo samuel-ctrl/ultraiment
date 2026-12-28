@@ -699,8 +699,11 @@ class TestStudentQuizFlow:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["is_correct"] is True
-        assert data["correct_option"] == "A"
+        # Nothing may say whether the answer was right: it can still be changed.
+        assert "is_correct" not in data
+        assert "correct_option" not in data
+        assert "explanation" not in data
+        assert data["progress"]["correct_count"] == 0
 
     async def test_submit_skip(
         self, client: AsyncClient, student: User,

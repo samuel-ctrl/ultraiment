@@ -18,6 +18,8 @@ export type {
   NavItem,
   BreadcrumbSegment,
   Question,
+  Visual,
+  OptionVisuals,
   QuizProgress,
   QuizSession,
   QuizSubmitResponse,
@@ -58,6 +60,7 @@ export { hasSegment, parseTimecode, formatTimecode, formatSegment, canPlaySegmen
 export type { VideoSegment } from "./utils/videoSegment";
 export { resolveMediaUrl } from "./utils/mediaUrls";
 export type { ResolveMediaUrlOptions } from "./utils/mediaUrls";
+export { isValidMermaid } from "./utils/visualDocument";
 
 // Hooks
 export { useDebounce } from "./hooks/useDebounce";
@@ -110,6 +113,7 @@ export { BookThumbnail, BookPlaceholderIcon } from "./components/BookThumbnail";
 export { QuizThumbnail, QuizPlaceholderIcon } from "./components/QuizThumbnail";
 export { AttachmentGallery } from "./components/AttachmentGallery";
 export { VideoPlayer } from "./components/VideoPlayer";
+export { VisualFrame } from "./components/VisualFrame";
 export { MediaImage } from "./components/MediaImage";
 export { IconPicker } from "./components/IconPicker";
 export { FileUpload } from "./components/FileUpload";

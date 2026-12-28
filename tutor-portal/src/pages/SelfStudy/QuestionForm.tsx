@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { LoadingSpinner, Toast, useToast, MathText, Button } from "@shared";
 import api from "../../api/client";
+import { VisualField } from "../../components/VisualField";
+import { buildVisualPrompt, visualPayload } from "../../utils/visuals";
+import type { OptionLetter, QuestionDraft, VisualSlot } from "../../utils/parseQuestions";
 
 export default function QuestionForm() {
   const params = useParams<{ id: string; topicId: string; quizSetId: string }>();
@@ -30,6 +33,7 @@ export default function QuestionForm() {
   const [optionBImageUrl, setOptionBImageUrl] = useState("");
   const [optionCImageUrl, setOptionCImageUrl] = useState("");
   const [optionDImageUrl, setOptionDImageUrl] = useState("");
+  const [visuals, setVisuals] = useState<QuestionDraft["visuals"]>({});
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -58,6 +62,11 @@ export default function QuestionForm() {
           setOptionBImageUrl(q.option_b_image_url || "");
           setOptionCImageUrl(q.option_c_image_url || "");
           setOptionDImageUrl(q.option_d_image_url || "");
+          setVisuals({
+            ...q.option_visuals,
+            ...(q.question_visual && { question: q.question_visual }),
+            ...(q.explanation_visual && { explanation: q.explanation_visual }),
+          });
           if (
             q.question_image_url || q.option_a_image_url || q.option_b_image_url ||
             q.option_c_image_url || q.option_d_image_url
@@ -107,6 +116,7 @@ export default function QuestionForm() {
       option_d_image_url: optionDImageUrl || null,
       correct_option: correctOption,
       explanation: explanation || null,
+      ...visualPayload(visuals),
       time_limit_seconds: timeLimitSeconds,
     };
 
@@ -127,6 +137,21 @@ export default function QuestionForm() {
   };
 
   if (loading) return <LoadingSpinner fullPage />;
+
+  const visualField = (slot: VisualSlot, label: string) => (
+    <VisualField
+      label={label}
+      visual={visuals[slot]}
+      prompt={buildVisualPrompt(slot, {
+        question: questionText,
+        options: { A: optionA, B: optionB, C: optionC, D: optionD },
+        correct: correctOption as OptionLetter,
+        explanation,
+      })}
+      onChange={(visual) => setVisuals((prev) => ({ ...prev, [slot]: visual }))}
+      className="mt-2"
+    />
+  );
 
   const inputClass =
     "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent";
@@ -187,6 +212,7 @@ export default function QuestionForm() {
               <MathText text={questionText} />
             </div>
           )}
+          {visualField("question", "Question visual")}
         </div>
 
         {/* Image toggle */}
@@ -252,6 +278,7 @@ export default function QuestionForm() {
                 />
               </div>
             )}
+            {visualField(label.charAt(7) as OptionLetter, `${label.slice(0, 8)} visual`)}
           </div>
         ))}
 
@@ -298,6 +325,7 @@ export default function QuestionForm() {
               <MathText text={explanation} />
             </div>
           )}
+          {visualField("explanation", "Explanation visual")}
         </div>
 
         {/* Time Limit */}

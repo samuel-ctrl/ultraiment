@@ -14,9 +14,9 @@ from app.schemas.quiz_sets import (
     AssignedQuizSetOut, QuizSetLeaderboardEntryOut
 )
 from app.schemas.quiz import (
-    QuestionCreate, QuestionBulkCreate, QuestionOut, ReorderRequest, QuizSubmitRequest
+    QuestionCreate, QuestionBulkCreate, QuestionOut, QuizProgressOut, QuizSessionOut, QuizSubmitResponse, ReorderRequest, QuizSubmitRequest
 )
-from app.routers.quiz import _question_to_out
+from app.routers.quiz import _progress_to_out, _question_to_out, _session_to_out
 from app.schemas.pagination import PaginatedResponse
 from app.services.notification_service import create_and_notify
 from app.services.quiz import (
@@ -305,6 +305,7 @@ async def create_quiz_set_question(
             option_d=body.option_d, option_d_image_url=body.option_d_image_url,
             correct_option=body.correct_option,
             explanation=body.explanation,
+            **body.model_dump(include={"question_visual", "option_visuals", "explanation_visual"}),
             time_limit_seconds=body.time_limit_seconds,
         )
     except ValueError as e:
@@ -518,7 +519,7 @@ async def unassign_student_from_quiz_set(
 # STUDENT QUIZ ENDPOINTS
 # ============================================================================
 
-@router.get("/api/quiz-sets/{quiz_set_id}/quiz")
+@router.get("/api/quiz-sets/{quiz_set_id}/quiz", response_model=QuizSessionOut)
 async def get_quiz_set_quiz_session(
     quiz_set_id: uuid.UUID,
     request: Request,
@@ -528,12 +529,13 @@ async def get_quiz_set_quiz_session(
     student = require_student(request)
 
     try:
-        return await get_quiz_session(db, student.id, "quiz_set", quiz_set_id)
+        session = await get_quiz_session(db, student.id, "quiz_set", quiz_set_id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return _session_to_out(session)
 
 
-@router.post("/api/quiz-sets/{quiz_set_id}/quiz/start")
+@router.post("/api/quiz-sets/{quiz_set_id}/quiz/start", response_model=QuizProgressOut)
 async def start_quiz_set_quiz(
     quiz_set_id: uuid.UUID,
     request: Request,
@@ -543,12 +545,12 @@ async def start_quiz_set_quiz(
     student = require_student(request)
 
     try:
-        return await start_quiz(db, student.id, "quiz_set", quiz_set_id)
+        return _progress_to_out(await start_quiz(db, student.id, "quiz_set", quiz_set_id))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.post("/api/quiz-sets/{quiz_set_id}/quiz/submit")
+@router.post("/api/quiz-sets/{quiz_set_id}/quiz/submit", response_model=QuizSubmitResponse)
 async def submit_quiz_set_answer(
     quiz_set_id: uuid.UUID,
     body: QuizSubmitRequest,
@@ -559,18 +561,21 @@ async def submit_quiz_set_answer(
     student = require_student(request)
 
     try:
-        return await submit_answer(
+        result = await submit_answer(
             db, student.id, "quiz_set", quiz_set_id,
             question_id=uuid.UUID(body.question_id),
             selected_option=body.selected_option,
             is_skipped=body.is_skipped,
             time_taken_seconds=body.time_taken_seconds,
         )
+        return QuizSubmitResponse(
+            is_skipped=result["is_skipped"], progress=_progress_to_out(result["progress"])
+        )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.post("/api/quiz-sets/{quiz_set_id}/quiz/complete")
+@router.post("/api/quiz-sets/{quiz_set_id}/quiz/complete", response_model=QuizProgressOut)
 async def complete_quiz_set_quiz(
     quiz_set_id: uuid.UUID,
     request: Request,
@@ -580,12 +585,12 @@ async def complete_quiz_set_quiz(
     student = require_student(request)
 
     try:
-        return await complete_quiz(db, student.id, "quiz_set", quiz_set_id)
+        return _progress_to_out(await complete_quiz(db, student.id, "quiz_set", quiz_set_id))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get("/api/quiz-sets/{quiz_set_id}/quiz/progress")
+@router.get("/api/quiz-sets/{quiz_set_id}/quiz/progress", response_model=QuizProgressOut | None)
 async def get_quiz_set_quiz_progress(
     quiz_set_id: uuid.UUID,
     request: Request,
@@ -595,7 +600,8 @@ async def get_quiz_set_quiz_progress(
     student = require_student(request)
 
     try:
-        return await get_quiz_progress(db, student.id, "quiz_set", quiz_set_id)
+        progress = await get_quiz_progress(db, student.id, "quiz_set", quiz_set_id)
+        return _progress_to_out(progress) if progress else None
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -643,10 +649,10 @@ async def list_student_quiz_sets(
             progress_dict = {
                 "is_started": progress.is_started,
                 "is_completed": progress.is_completed,
-                "correct_count": progress.correct_count,
+                "correct_count": progress.correct_count if progress.is_completed else 0,
                 "skipped_count": progress.skipped_count,
                 "total_questions": progress.total_questions,
-                "score_percentage": progress.score_percentage,
+                "score_percentage": progress.score_percentage if progress.is_completed else 0,
             }
 
         items.append(AssignedQuizSetOut(

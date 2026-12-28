@@ -1,6 +1,29 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+MAX_VISUAL_CHARS = 30_000
+
+
+class Visual(BaseModel):
+    """A drawing stored as code. The portals only ever run it in a sandboxed frame."""
+    type: Literal["svg", "mermaid", "html"]
+    code: str = Field(max_length=MAX_VISUAL_CHARS)
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("The visual is empty")
+        return v
+
+
+# An empty map means the same as no option visuals.
+OptionVisuals = Annotated[
+    dict[Literal["A", "B", "C", "D"], Visual] | None, AfterValidator(lambda v: v or None)
+]
 
 
 class QuestionCreate(BaseModel):
@@ -16,6 +39,9 @@ class QuestionCreate(BaseModel):
     option_d_image_url: str | None = None
     correct_option: str
     explanation: str | None = None
+    question_visual: Visual | None = None
+    option_visuals: OptionVisuals = None
+    explanation_visual: Visual | None = None
     time_limit_seconds: int = 60
 
     @field_validator("correct_option")
@@ -44,6 +70,9 @@ class QuestionUpdate(BaseModel):
     option_d_image_url: str | None = None
     correct_option: str | None = None
     explanation: str | None = None
+    question_visual: Visual | None = None
+    option_visuals: OptionVisuals = None
+    explanation_visual: Visual | None = None
     time_limit_seconds: int | None = None
 
     @field_validator("correct_option")
@@ -80,6 +109,9 @@ class QuestionOut(BaseModel):
     option_d_image_url: str | None = None
     correct_option: str
     explanation: str | None = None
+    question_visual: Visual | None = None
+    option_visuals: OptionVisuals = None
+    explanation_visual: Visual | None = None
     time_limit_seconds: int
     created_at: datetime
 
@@ -87,7 +119,7 @@ class QuestionOut(BaseModel):
 
 
 class StudentQuestionOut(BaseModel):
-    """Question without correct_option — for student quiz view."""
+    """Question without correct_option or the explanation — for student quiz view."""
     id: str
     question_text: str
     question_image_url: str | None = None
@@ -99,6 +131,8 @@ class StudentQuestionOut(BaseModel):
     option_c_image_url: str | None = None
     option_d: str
     option_d_image_url: str | None = None
+    question_visual: Visual | None = None
+    option_visuals: OptionVisuals = None
     time_limit_seconds: int
 
     model_config = {"from_attributes": True}
@@ -135,6 +169,9 @@ class ReviewQuestionOut(BaseModel):
     option_d_image_url: str | None = None
     correct_option: str
     explanation: str | None = None
+    question_visual: Visual | None = None
+    option_visuals: OptionVisuals = None
+    explanation_visual: Visual | None = None
     selected_option: str | None = None  # what the student picked
     is_correct: bool = False
     is_skipped: bool = False
@@ -170,8 +207,6 @@ class QuizSubmitRequest(BaseModel):
 
 
 class QuizSubmitResponse(BaseModel):
-    is_correct: bool
+    """Says nothing about correctness: the student can still change the answer."""
     is_skipped: bool = False
-    correct_option: str
-    explanation: str | None = None
     progress: QuizProgressOut

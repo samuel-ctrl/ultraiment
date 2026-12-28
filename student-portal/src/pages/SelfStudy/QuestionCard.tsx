@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { MathText, MediaImage } from "@shared";
+import { MathText, MediaImage, VisualFrame } from "@shared";
 import type { Question } from "@shared";
 
 interface QuestionCardProps {
@@ -54,12 +54,15 @@ export default function QuestionCard({
     onSkip(question.id);
   }, [disabled, question.id, onSkip]);
 
+  const visuals = question.option_visuals ?? {};
   const options = [
-    { key: "A", text: question.option_a, imageUrl: question.option_a_image_url },
-    { key: "B", text: question.option_b, imageUrl: question.option_b_image_url },
-    { key: "C", text: question.option_c, imageUrl: question.option_c_image_url },
-    { key: "D", text: question.option_d, imageUrl: question.option_d_image_url },
+    { key: "A", text: question.option_a, imageUrl: question.option_a_image_url, visual: visuals.A },
+    { key: "B", text: question.option_b, imageUrl: question.option_b_image_url, visual: visuals.B },
+    { key: "C", text: question.option_c, imageUrl: question.option_c_image_url, visual: visuals.C },
+    { key: "D", text: question.option_d, imageUrl: question.option_d_image_url, visual: visuals.D },
   ];
+  // Options that are pictures are compared side by side.
+  const pictureOptions = options.some((o) => o.imageUrl || o.visual);
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
@@ -77,11 +80,14 @@ export default function QuestionCard({
             className="mt-4 max-w-full h-auto rounded"
           />
         )}
+        {question.question_visual && (
+          <VisualFrame visual={question.question_visual} title={`Question ${questionNumber} visual`} expandable className="mt-4" />
+        )}
       </div>
 
       {/* Options */}
-      <div className="space-y-3 mb-6">
-        {options.map(({ key, text, imageUrl }) => {
+      <div className={`mb-6 ${pictureOptions ? "grid grid-cols-1 sm:grid-cols-2 gap-3" : "space-y-3"}`}>
+        {options.map(({ key, text, imageUrl, visual }) => {
           const isSelected = selected === key;
 
           return (
@@ -92,7 +98,7 @@ export default function QuestionCard({
               disabled={disabled}
               className={`w-full flex flex-col gap-3 p-3 rounded-lg border transition-colors text-left ${
                 isSelected
-                  ? "border-primary-400 bg-primary-50"
+                  ? "border-primary-400 bg-primary-50 dark:bg-primary-900/40"
                   : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
               }`}
             >
@@ -115,8 +121,11 @@ export default function QuestionCard({
                   src={imageUrl}
                   size={800}
                   alt={`Option ${key}`}
-                  className="max-w-full h-auto rounded ml-10"
+                  className="max-w-full h-auto rounded"
                 />
+              )}
+              {visual && (
+                <VisualFrame visual={visual} title={`Option ${key} visual`} passive maxHeight={260} className="w-full" />
               )}
             </button>
           );

@@ -107,10 +107,14 @@ def test_generate_code_alphabet_and_length():
 
 
 def test_strip_question_removes_correct_option():
-    q = {"id": "x", "question_text": "?", "correct_option": "A", "explanation": "why"}
+    q = {"id": "x", "question_text": "?", "correct_option": "A", "explanation": "why",
+         "question_visual": {"type": "svg", "code": "<svg/>"},
+         "explanation_visual": {"type": "svg", "code": "<svg/>"}}
     stripped = live_quiz._strip_question(q)
     assert "correct_option" not in stripped
     assert "explanation" not in stripped
+    assert "explanation_visual" not in stripped
+    assert stripped["question_visual"]
     assert stripped["question_text"] == "?"
 
 

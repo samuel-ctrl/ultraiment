@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
 import { Toast, useToast, MathText, Button } from "@shared";
@@ -6,11 +6,14 @@ import api from "../../api/client";
 import {
   OPTION_LETTERS,
   QUESTION_PATTERN,
+  QUESTION_PATTERN_WITH_VISUALS,
   buildQuestionPrompt,
   draftProblems,
   parseQuestions,
 } from "../../utils/parseQuestions";
-import type { QuestionDraft } from "../../utils/parseQuestions";
+import type { QuestionDraft, VisualSlot } from "../../utils/parseQuestions";
+import { buildVisualPrompt, checkDraftVisuals, visualPayload } from "../../utils/visuals";
+import { VisualField } from "../../components/VisualField";
 
 interface ReviewItem extends QuestionDraft {
   key: number;
@@ -24,7 +27,9 @@ export default function BulkQuestionForm() {
   const { topicId } = useParams<{ topicId: string }>();
   const navigate = useNavigate();
   const [topicTitle, setTopicTitle] = useState("");
-  const [count, setCount] = useState("10");
+  const [count, setCount] = useState("5");
+  const [withVisuals, setWithVisuals] = useState(true);
+  const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
   const [parseError, setParseError] = useState("");
@@ -40,7 +45,7 @@ export default function BulkQuestionForm() {
   }, [topicId]);
 
   const backPath = `/self-study/topics/${topicId}/questions`;
-  const prompt = buildQuestionPrompt(topicTitle || "your topic", Number(count) || 10);
+  const prompt = buildQuestionPrompt(topicTitle || "your topic", Number(count) || 5, withVisuals);
 
   const copyPrompt = async () => {
     try {
@@ -52,14 +57,24 @@ export default function BulkQuestionForm() {
     }
   };
 
-  const review = () => {
-    const drafts = parseQuestions(pasted);
-    if (drafts.length === 0) {
+  const review = async () => {
+    const parsed = parseQuestions(pasted);
+    if (parsed.length === 0) {
       setParseError('No questions found. Each question should start with "Q:" as in the pattern above.');
       return;
     }
     setParseError("");
-    setItems(drafts.map((d, i) => ({ ...d, key: i, editing: draftProblems(d).length > 0 })));
+    setChecking(true);
+    let drafts: QuestionDraft[];
+    try {
+      drafts = await Promise.all(parsed.map(checkDraftVisuals));
+    } catch {
+      showError("Could not check the visuals. Check your connection and try again.");
+      return;
+    } finally {
+      setChecking(false);
+    }
+    setItems(drafts.map((d, i) => ({ ...d, key: i, editing: draftProblems({ ...d, visualErrors: {} }).length > 0 })));
     window.scrollTo(0, 0);
   };
 
@@ -83,6 +98,7 @@ export default function BulkQuestionForm() {
           option_d: it.options.D.trim(),
           correct_option: it.correct,
           explanation: it.explanation.trim() || null,
+          ...visualPayload(it.visuals),
           time_limit_seconds: seconds,
         })),
       });
@@ -133,6 +149,22 @@ export default function BulkQuestionForm() {
                 {copied ? "Copied" : "Copy prompt"}
               </Button>
             </div>
+            <label className="flex items-start gap-2 mb-3 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={withVisuals}
+                onChange={(e) => setWithVisuals(e.target.checked)}
+                className="mt-0.5 w-4 h-4"
+              />
+              <span>
+                Include animated visuals
+                {withVisuals && Number(count) > 5 && (
+                  <span className="block text-amber-700">
+                    AI tools often cut off long answers. With visuals, ask for 5 questions at a time.
+                  </span>
+                )}
+              </span>
+            </label>
             <pre className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-700 whitespace-pre-wrap max-h-56 overflow-y-auto">
               {prompt}
             </pre>
@@ -147,12 +179,12 @@ export default function BulkQuestionForm() {
               value={pasted}
               onChange={(e) => { setPasted(e.target.value); setParseError(""); }}
               rows={16}
-              placeholder={QUESTION_PATTERN}
+              placeholder={withVisuals ? QUESTION_PATTERN_WITH_VISUALS : QUESTION_PATTERN}
               className={`${inputClass} mt-3 font-mono`}
             />
             {parseError && <p role="alert" className="text-sm text-red-600 mt-2">{parseError}</p>}
             <div className="flex justify-end mt-4">
-              <Button onClick={review} disabled={!pasted.trim()}>Review questions</Button>
+              <Button onClick={review} loading={checking} disabled={!pasted.trim()}>Review questions</Button>
             </div>
           </section>
         </div>
@@ -221,6 +253,12 @@ export default function BulkQuestionForm() {
   );
 }
 
+function omit<T extends object>(obj: T, key: keyof T): T {
+  const copy = { ...obj };
+  delete copy[key];
+  return copy;
+}
+
 interface ReviewCardProps {
   item: ReviewItem;
   number: number;
@@ -230,6 +268,23 @@ interface ReviewCardProps {
 
 function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
   const problems = draftProblems(item);
+
+  const visualField = (slot: VisualSlot, label: string, canAdd: boolean) => (
+    <VisualField
+      label={label}
+      visual={item.visuals[slot]}
+      error={item.visualErrors[slot]}
+      prompt={buildVisualPrompt(slot, item)}
+      canAdd={canAdd}
+      className="mt-3"
+      onChange={(visual) =>
+        onChange({
+          visuals: { ...item.visuals, [slot]: visual },
+          visualErrors: omit(item.visualErrors, slot),
+        })
+      }
+    />
+  );
 
   return (
     <div className={`bg-white rounded-lg border p-4 ${problems.length ? "border-amber-300" : "border-gray-200"}`}>
@@ -262,6 +317,8 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
           This question had more than 4 options. Only A to D are kept.
         </p>
       )}
+
+      {visualField("question", "Question visual", true)}
 
       <div className="grid sm:grid-cols-2 gap-2 mt-3">
         {OPTION_LETTERS.map((letter) => {
@@ -303,6 +360,12 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
         })}
       </div>
 
+      <div className="grid sm:grid-cols-2 gap-x-4">
+        {OPTION_LETTERS.map((letter) => (
+          <Fragment key={letter}>{visualField(letter, `Option ${letter} visual`, item.editing)}</Fragment>
+        ))}
+      </div>
+
       {item.editing ? (
         <textarea
           aria-label={`Question ${number} explanation`}
@@ -320,6 +383,7 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
           </div>
         )
       )}
+      {visualField("explanation", "Explanation visual", true)}
     </div>
   );
 }

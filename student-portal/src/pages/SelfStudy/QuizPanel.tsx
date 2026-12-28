@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
-import { LoadingSpinner, EmptyState, ProgressBar, MathText, Button } from "@shared";
+import { LoadingSpinner, EmptyState, ProgressBar, MathText, MediaImage, VisualFrame, Button } from "@shared";
 import type { Question, QuizProgress, ReviewQuestion } from "@shared";
 import api from "../../api/client";
 import QuestionCard from "./QuestionCard";
@@ -342,10 +342,10 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
             <div className="space-y-4">
               {review.map((q, idx) => {
                 const options = [
-                  { key: "A", text: q.option_a },
-                  { key: "B", text: q.option_b },
-                  { key: "C", text: q.option_c },
-                  { key: "D", text: q.option_d },
+                  { key: "A", text: q.option_a, imageUrl: q.option_a_image_url, visual: q.option_visuals?.A },
+                  { key: "B", text: q.option_b, imageUrl: q.option_b_image_url, visual: q.option_visuals?.B },
+                  { key: "C", text: q.option_c, imageUrl: q.option_c_image_url, visual: q.option_visuals?.C },
+                  { key: "D", text: q.option_d, imageUrl: q.option_d_image_url, visual: q.option_visuals?.D },
                 ];
 
                 return (
@@ -377,10 +377,16 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
                     <p className="text-gray-800 dark:text-gray-100 mb-3 leading-relaxed">
                       <MathText text={q.question_text} />
                     </p>
+                    {q.question_image_url && (
+                      <MediaImage src={q.question_image_url} size={1600} alt="Question visual" className="mb-3 max-w-full h-auto rounded" />
+                    )}
+                    {q.question_visual && (
+                      <VisualFrame visual={q.question_visual} title={`Question ${idx + 1} visual`} expandable className="mb-3" />
+                    )}
 
                     {/* Options */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {options.map(({ key, text }) => {
+                      {options.map(({ key, text, imageUrl, visual }) => {
                         const isCorrect = key === q.correct_option;
                         const isSelected = key === q.selected_option;
                         const isWrong = isSelected && !isCorrect;
@@ -395,32 +401,43 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
                         return (
                           <div
                             key={key}
-                            className={`flex items-center gap-2 p-2.5 rounded-lg border text-sm ${optClass}`}
+                            className={`p-2.5 rounded-lg border text-sm ${optClass}`}
                           >
-                            <span
-                              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                                isCorrect
-                                  ? "bg-green-500 text-white"
-                                  : isWrong
-                                  ? "bg-red-500 text-white"
-                                  : "bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400"
-                              }`}
-                            >
-                              {isCorrect ? "✓" : isWrong ? "✗" : key}
-                            </span>
-                            <MathText text={text} />
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                                  isCorrect
+                                    ? "bg-green-500 text-white"
+                                    : isWrong
+                                    ? "bg-red-500 text-white"
+                                    : "bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400"
+                                }`}
+                              >
+                                {isCorrect ? "✓" : isWrong ? "✗" : key}
+                              </span>
+                              <MathText text={text} />
+                            </div>
+                            {imageUrl && (
+                              <MediaImage src={imageUrl} size={800} alt={`Option ${key}`} className="mt-2 max-w-full h-auto rounded" />
+                            )}
+                            {visual && (
+                              <VisualFrame visual={visual} title={`Option ${key} visual`} passive maxHeight={260} className="mt-2" />
+                            )}
                           </div>
                         );
                       })}
                     </div>
 
                     {/* Explanation */}
-                    {q.explanation && (
-                      <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                        <p className="text-sm text-blue-800">
-                          <span className="font-medium">Explanation: </span>
-                          <MathText text={q.explanation} />
-                        </p>
+                    {(q.explanation || q.explanation_visual) && (
+                      <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800 text-sm text-blue-800 dark:text-blue-200">
+                        <p className="font-medium">Explanation</p>
+                        {q.explanation_visual && (
+                          <VisualFrame visual={q.explanation_visual} title={`Question ${idx + 1} explanation visual`} expandable className="mt-2" />
+                        )}
+                        {q.explanation && (
+                          <p className="mt-2 leading-relaxed"><MathText text={q.explanation} /></p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -438,7 +455,7 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
   if (!currentQuestion) return null;
 
   const answeredCount = Object.keys(answers).length;
-  const skippedCount = Object.keys(skipped).length;
+  const skippedCount = Object.values(skipped).filter(Boolean).length;
   const totalHandled = answeredCount + skippedCount;
   const timerMinutes = Math.floor(timeLeft / 60);
   const timerSeconds = timeLeft % 60;

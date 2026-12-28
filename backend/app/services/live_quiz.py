@@ -95,12 +95,19 @@ def _question_to_dict(q: Question) -> dict:
         "option_d_image_url": q.option_d_image_url,
         "correct_option": q.correct_option,
         "explanation": q.explanation,
+        "question_visual": q.question_visual,
+        "option_visuals": q.option_visuals,
+        "explanation_visual": q.explanation_visual,
         "time_limit_seconds": q.time_limit_seconds,
     }
 
 
+# Fields that give the answer away, hidden until the room finishes.
+ANSWER_FIELDS = {"correct_option", "explanation", "explanation_visual"}
+
+
 def _strip_question(q: dict) -> dict:
-    return {k: v for k, v in q.items() if k not in {"correct_option", "explanation"}}
+    return {k: v for k, v in q.items() if k not in ANSWER_FIELDS}
 
 
 def _participant_to_dict(p: Participant) -> dict:
@@ -660,7 +667,7 @@ async def _broadcast_leaderboard(room: Room) -> None:
 def room_to_snapshot(room: Room, requesting_user_id: str) -> dict:
     """Public snapshot for GET /api/quiz-rooms/{code}.
 
-    Strips correct answers (correct_option, explanation) unless the room
+    Strips correct answers (ANSWER_FIELDS) unless the room
     has finished. We deliberately do NOT reveal answers early to a player
     who clicked Finish first, since they could share them with players
     still in the round.

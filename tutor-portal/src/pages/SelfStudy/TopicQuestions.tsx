@@ -10,7 +10,7 @@ import {
   MathText,
   extractErrorMessage,
   Button,
-  MediaImage,
+  MediaImage, VisualFrame,
 } from "@shared";
 import type { Question } from "@shared";
 import api from "../../api/client";
@@ -173,6 +173,9 @@ export default function TopicQuestions() {
                       className="mt-3 max-w-full max-h-64 h-auto rounded border border-gray-200"
                     />
                   )}
+                  {q.question_visual && (
+                    <VisualFrame visual={q.question_visual} title="Question visual" maxHeight={320} className="mt-3 max-w-lg" />
+                  )}
                   <div className="grid grid-cols-2 gap-2 mt-3">
                     {(["A", "B", "C", "D"] as const).map((opt) => {
                       const key = `option_${opt.toLowerCase()}` as keyof Question;
@@ -196,6 +199,9 @@ export default function TopicQuestions() {
                               className="mt-2 max-w-full max-h-40 h-auto rounded"
                             />
                           )}
+                          {q.option_visuals?.[opt] && (
+                            <VisualFrame visual={q.option_visuals[opt]!} title={`Option ${opt} visual`} passive maxHeight={200} className="mt-2" />
+                          )}
                         </div>
                       );
                     })}
@@ -205,6 +211,9 @@ export default function TopicQuestions() {
                       <span className="font-medium">Explanation: </span>
                       <MathText text={q.explanation} />
                     </div>
+                  )}
+                  {q.explanation_visual && (
+                    <VisualFrame visual={q.explanation_visual} title="Explanation visual" maxHeight={320} className="mt-3 max-w-lg" />
                   )}
                 </div>
               )}

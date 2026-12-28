@@ -179,6 +179,14 @@ export interface BreadcrumbSegment {
   path?: string;
 }
 
+/** An animated drawing stored as code. Show it only through VisualFrame. */
+export interface Visual {
+  type: "svg" | "mermaid" | "html";
+  code: string;
+}
+
+export type OptionVisuals = Partial<Record<"A" | "B" | "C" | "D", Visual>>;
+
 export interface Question {
   id: string;
   topic_id?: string;
@@ -195,6 +203,9 @@ export interface Question {
   option_d_image_url?: string;
   correct_option?: string;
   explanation?: string;
+  question_visual?: Visual | null;
+  option_visuals?: OptionVisuals | null;
+  explanation_visual?: Visual | null;
   time_limit_seconds: number;
   created_at?: string;
 }
@@ -216,12 +227,20 @@ export interface QuizProgress {
 export interface ReviewQuestion {
   id: string;
   question_text: string;
+  question_image_url?: string;
   option_a: string;
+  option_a_image_url?: string;
   option_b: string;
+  option_b_image_url?: string;
   option_c: string;
+  option_c_image_url?: string;
   option_d: string;
+  option_d_image_url?: string;
   correct_option: string;
   explanation?: string;
+  question_visual?: Visual | null;
+  option_visuals?: OptionVisuals | null;
+  explanation_visual?: Visual | null;
   selected_option?: string;
   is_correct: boolean;
 }
@@ -302,10 +321,7 @@ export interface QuizSession {
 }
 
 export interface QuizSubmitResponse {
-  is_correct: boolean;
   is_skipped: boolean;
-  correct_option: string;
-  explanation?: string;
   progress: QuizProgress;
 }
 

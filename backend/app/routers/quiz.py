@@ -53,6 +53,9 @@ def _question_to_out(q) -> QuestionOut:
         option_d_image_url=q.option_d_image_url,
         correct_option=q.correct_option,
         explanation=q.explanation,
+        question_visual=q.question_visual,
+        option_visuals=q.option_visuals,
+        explanation_visual=q.explanation_visual,
         time_limit_seconds=q.time_limit_seconds,
         created_at=q.created_at,
     )
@@ -71,13 +74,16 @@ def _question_to_student_out(q) -> StudentQuestionOut:
         option_c_image_url=q.option_c_image_url,
         option_d=q.option_d,
         option_d_image_url=q.option_d_image_url,
+        question_visual=q.question_visual,
+        option_visuals=q.option_visuals,
         time_limit_seconds=q.time_limit_seconds,
     )
 
 
 def _progress_to_out(p) -> QuizProgressOut:
+    # The running score would reveal whether each answer was right, so it stays 0 until the end.
     return QuizProgressOut(
-        correct_count=p.correct_count,
+        correct_count=p.correct_count if p.is_completed else 0,
         skipped_count=p.skipped_count,
         total_attempted=p.total_attempted,
         total_questions=p.total_questions,
@@ -86,8 +92,54 @@ def _progress_to_out(p) -> QuizProgressOut:
         is_completed=p.is_completed,
         started_at=p.started_at,
         completed_at=p.completed_at,
-        score_percentage=p.score_percentage,
+        score_percentage=p.score_percentage if p.is_completed else 0,
         total_time_seconds=p.total_time_seconds,
+    )
+
+
+def _session_to_out(session: dict) -> QuizSessionOut:
+    """What a student may see: answers and explanations only once the quiz is completed."""
+    progress = session["progress"]
+    answers = session.get("answers", {})
+    skipped = session.get("skipped", {})
+
+    review = None
+    if progress and progress.is_completed:
+        review = []
+        for q in session["questions"]:
+            qid = str(q.id)
+            student_answer = answers.get(qid)
+            is_skipped = skipped.get(qid, False)
+            review.append(ReviewQuestionOut(
+                id=qid,
+                question_text=q.question_text,
+                question_image_url=q.question_image_url,
+                option_a=q.option_a,
+                option_a_image_url=q.option_a_image_url,
+                option_b=q.option_b,
+                option_b_image_url=q.option_b_image_url,
+                option_c=q.option_c,
+                option_c_image_url=q.option_c_image_url,
+                option_d=q.option_d,
+                option_d_image_url=q.option_d_image_url,
+                correct_option=q.correct_option,
+                explanation=q.explanation,
+                question_visual=q.question_visual,
+                option_visuals=q.option_visuals,
+                explanation_visual=q.explanation_visual,
+                selected_option=student_answer,
+                is_correct=student_answer == q.correct_option if student_answer else False,
+                is_skipped=is_skipped,
+            ))
+
+    return QuizSessionOut(
+        questions=[_question_to_student_out(q) for q in session["questions"]],
+        total_questions=session["total_questions"],
+        total_time_seconds=session["total_time_seconds"],
+        progress=_progress_to_out(progress) if progress else None,
+        answers=answers,
+        skipped=skipped,
+        review=review,
     )
 
 
@@ -144,6 +196,7 @@ async def create_question_endpoint(
             option_d=body.option_d, option_d_image_url=body.option_d_image_url,
             correct_option=body.correct_option,
             explanation=body.explanation,
+            **body.model_dump(include={"question_visual", "option_visuals", "explanation_visual"}),
             time_limit_seconds=body.time_limit_seconds,
         )
     except ValueError as e:
@@ -197,18 +250,7 @@ async def update_question_endpoint(
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
     try:
-        question = await update_question(
-            db, question,
-            question_text=body.question_text,
-            question_image_url=body.question_image_url,
-            option_a=body.option_a, option_a_image_url=body.option_a_image_url,
-            option_b=body.option_b, option_b_image_url=body.option_b_image_url,
-            option_c=body.option_c, option_c_image_url=body.option_c_image_url,
-            option_d=body.option_d, option_d_image_url=body.option_d_image_url,
-            correct_option=body.correct_option,
-            explanation=body.explanation,
-            time_limit_seconds=body.time_limit_seconds,
-        )
+        question = await update_question(db, question, body.model_dump(exclude_unset=True))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     return _question_to_out(question)
@@ -265,45 +307,7 @@ async def get_quiz_session_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
-    progress = session["progress"]
-    answers = session.get("answers", {})
-    skipped = session.get("skipped", {})
-
-    review = None
-    if progress and progress.is_completed:
-        review = []
-        for q in session["questions"]:
-            qid = str(q.id)
-            student_answer = answers.get(qid)
-            is_skipped = skipped.get(qid, False)
-            review.append(ReviewQuestionOut(
-                id=qid,
-                question_text=q.question_text,
-                question_image_url=q.question_image_url,
-                option_a=q.option_a,
-                option_a_image_url=q.option_a_image_url,
-                option_b=q.option_b,
-                option_b_image_url=q.option_b_image_url,
-                option_c=q.option_c,
-                option_c_image_url=q.option_c_image_url,
-                option_d=q.option_d,
-                option_d_image_url=q.option_d_image_url,
-                correct_option=q.correct_option,
-                explanation=q.explanation,
-                selected_option=student_answer,
-                is_correct=student_answer == q.correct_option if student_answer else False,
-                is_skipped=is_skipped,
-            ))
-
-    return QuizSessionOut(
-        questions=[_question_to_student_out(q) for q in session["questions"]],
-        total_questions=session["total_questions"],
-        total_time_seconds=session["total_time_seconds"],
-        progress=_progress_to_out(progress) if progress else None,
-        answers=answers,
-        skipped=skipped,
-        review=review,
-    )
+    return _session_to_out(session)
 
 
 @router.post("/api/topics/{topic_id}/quiz/start", response_model=QuizProgressOut)
@@ -339,10 +343,7 @@ async def submit_answer_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     return QuizSubmitResponse(
-        is_correct=result["is_correct"],
         is_skipped=result["is_skipped"],
-        correct_option=result["correct_option"],
-        explanation=result["explanation"],
         progress=_progress_to_out(result["progress"]),
     )
 

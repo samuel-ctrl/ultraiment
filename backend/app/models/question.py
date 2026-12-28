@@ -1,10 +1,13 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.audit import AuditBase
+
+# none_as_null: a missing visual is stored as SQL NULL, not as the JSON value null.
+VisualJSON = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 
 
 class Question(AuditBase):
@@ -38,6 +41,10 @@ class Question(AuditBase):
     option_d_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     correct_option: Mapped[str] = mapped_column(String(1), nullable=False)
     explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # {"type": "svg" | "mermaid" | "html", "code": str}; option_visuals is keyed by letter.
+    question_visual: Mapped[dict | None] = mapped_column(VisualJSON, nullable=True)
+    option_visuals: Mapped[dict | None] = mapped_column(VisualJSON, nullable=True)
+    explanation_visual: Mapped[dict | None] = mapped_column(VisualJSON, nullable=True)
     time_limit_seconds: Mapped[int] = mapped_column(Integer, default=60)
 
     # Relationships

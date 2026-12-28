@@ -37,6 +37,9 @@ async def create_question(
     option_d_image_url: str | None = None,
     correct_option: str = "",
     explanation: str | None = None,
+    question_visual: dict | None = None,
+    option_visuals: dict | None = None,
+    explanation_visual: dict | None = None,
     time_limit_seconds: int = 60,
 ) -> Question:
     if (topic_id and quiz_set_id) or (not topic_id and not quiz_set_id):
@@ -67,6 +70,9 @@ async def create_question(
         option_d_image_url=option_d_image_url,
         correct_option=correct_option,
         explanation=explanation,
+        question_visual=question_visual,
+        option_visuals=option_visuals,
+        explanation_visual=explanation_visual,
         time_limit_seconds=time_limit_seconds,
     )
     db.add(question)
@@ -122,49 +128,14 @@ async def get_question(db: AsyncSession, question_id: uuid.UUID) -> Question | N
     return result.scalar_one_or_none()
 
 
-async def update_question(
-    db: AsyncSession,
-    question: Question,
-    question_text: str | None = None,
-    question_image_url: str | None = None,
-    option_a: str | None = None,
-    option_a_image_url: str | None = None,
-    option_b: str | None = None,
-    option_b_image_url: str | None = None,
-    option_c: str | None = None,
-    option_c_image_url: str | None = None,
-    option_d: str | None = None,
-    option_d_image_url: str | None = None,
-    correct_option: str | None = None,
-    explanation: str | None = None,
-    time_limit_seconds: int | None = None,
-) -> Question:
-    if question_text is not None:
-        question.question_text = question_text
-    if question_image_url is not None:
-        question.question_image_url = question_image_url
-    if option_a is not None:
-        question.option_a = option_a
-    if option_a_image_url is not None:
-        question.option_a_image_url = option_a_image_url
-    if option_b is not None:
-        question.option_b = option_b
-    if option_b_image_url is not None:
-        question.option_b_image_url = option_b_image_url
-    if option_c is not None:
-        question.option_c = option_c
-    if option_c_image_url is not None:
-        question.option_c_image_url = option_c_image_url
-    if option_d is not None:
-        question.option_d = option_d
-    if option_d_image_url is not None:
-        question.option_d_image_url = option_d_image_url
-    if correct_option is not None:
-        question.correct_option = correct_option
-    if explanation is not None:
-        question.explanation = explanation
-    if time_limit_seconds is not None:
-        question.time_limit_seconds = time_limit_seconds
+async def update_question(db: AsyncSession, question: Question, changes: dict) -> Question:
+    """Apply the fields the client sent. None clears an optional field (image,
+    explanation, visual) and is ignored for a required one."""
+    columns = Question.__table__.columns
+    for field, value in changes.items():
+        if value is None and not columns[field].nullable:
+            continue
+        setattr(question, field, value)
 
     await db.commit()
     await db.refresh(question)
@@ -571,10 +542,7 @@ async def submit_answer(
     await db.refresh(progress)
 
     return {
-        "is_correct": is_correct,
         "is_skipped": is_skipped,
-        "correct_option": question.correct_option,
-        "explanation": question.explanation,
         "progress": progress,
     }
 
