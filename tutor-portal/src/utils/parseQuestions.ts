@@ -73,7 +73,9 @@ ${VISUAL_RULES}` : ""}`;
 }
 
 const Q_LABEL = /^(?:(?:question|q)\s*\d*\s*[:.)]|(?:question|q)\s*\d+\s*$)\s*(.*)$/i;
-const NUMBER_LABEL = /^\d+\s*[.)]\s+(.*)$/;
+const NUMBER_LABEL = /^\d+\s*[.)]\**\s+(.*)$/;
+// Other ways AI tools label a question once they drift from "Q:".
+const LOOSE_LABEL = /^(?:(?:question|q)\s*)?(\d+)(?:\s*[.)]\**\s+|\s*[-–—]\s*|\s+)(.*)$/i;
 const OPTION_LABEL = /^\(?([A-H])[.)]\s*(.*)$/i;
 const ANSWER_LABEL = /^(?:correct\s+)?(?:answer|option)(?:\s+is)?\s*[:\-]\s*(.*)$/i;
 const EXPLANATION_LABEL = /^(?:explanation|solution)\s*[:\-]\s*(.*)$/i;
@@ -103,10 +105,54 @@ function matchVisualStart(line: string): { slot?: VisualSlot; rest: string } | n
   const match = splitDecoration(line).body.match(VISUAL_LABEL);
   if (!match) return null;
   const rest = match[3].replace(/^[*`\s]+/, "");
-  // "Visual: ..." followed by ordinary words is just text.
-  if (rest && !/^(?:(?:animated|interactive)\s+)?(?:svg|mermaid|html)\b/i.test(rest) && !rest.startsWith("<")) return null;
+  // "Visual: ..." followed by ordinary words is just text. "Explanation visual: ..."
+  // is not: the AI described a visual instead of making it, which must be reported.
+  if (rest && !match[1] && !/^(?:(?:animated|interactive)\s+)?(?:svg|mermaid|html)\b/i.test(rest) && !rest.startsWith("<")) return null;
   const slot = match[2] ? (match[2].toUpperCase() as OptionLetter) : (match[1]?.toLowerCase() as VisualSlot | undefined);
   return { slot, rest: rest.startsWith("<") ? rest : "" };
+}
+
+/**
+ * Reads a question label that isn't "Q:", such as "7." or "Question 7 -". Such a
+ * line can also be ordinary text, so it counts only if options A and B follow.
+ */
+function matchLooseStart(lines: string[], index: number): { number: number; text: string; allOptions: boolean } | null {
+  const { bold, body } = splitDecoration(lines[index]);
+  const match = body.match(LOOSE_LABEL);
+  // A bare number needs punctuation: "12 V is..." is text.
+  if (!match || (/^\d/.test(body) && !NUMBER_LABEL.test(body))) return null;
+
+  const letters = new Set<string>();
+  let direct = true;
+  for (let i = index + 1; i < lines.length; i++) {
+    const line = splitDecoration(lines[i]).body;
+    if (matchVisualStart(lines[i])) {
+      while (i < lines.length && !VISUAL_END.test(splitDecoration(lines[i]).body)) i++;
+      continue;
+    }
+    if (Q_LABEL.test(line) || VISUAL_END.test(line) || ANSWER_LABEL.test(line) || EXPLANATION_LABEL.test(line)) break;
+    const letter = line.match(OPTION_LABEL)?.[1].toUpperCase();
+    if (letter) letters.add(letter);
+    else if (letters.size === 0 && NUMBER_LABEL.test(line)) direct = false;
+  }
+  if (!letters.has("A") || !letters.has("B")) return null;
+  return {
+    number: Number(match[1]),
+    text: cleanValue(match[2], bold),
+    allOptions: direct && OPTION_LETTERS.every((l) => letters.has(l)),
+  };
+}
+
+/** Whether a full set of options and an answer starts here, before any new question. */
+function startsOptionSet(lines: string[], index: number): boolean {
+  let expected = 0;
+  for (let i = index; i < lines.length; i++) {
+    const { body } = splitDecoration(lines[i]);
+    if (expected === 4 && ANSWER_LABEL.test(body)) return true;
+    if (Q_LABEL.test(body) || EXPLANATION_LABEL.test(body)) return false;
+    if (expected < 4 && body.match(OPTION_LABEL)?.[1].toUpperCase() === OPTION_LETTERS[expected]) expected++;
+  }
+  return false;
 }
 
 /**
@@ -116,7 +162,8 @@ function matchVisualStart(line: string): { slot?: VisualSlot; rest: string } | n
 function takeVisuals(lines: string[]): { lines: string[]; visuals: PastedVisual[] } {
   const kept: string[] = [];
   const visuals: PastedVisual[] = [];
-  const startsQuestion = (line: string) => Q_LABEL.test(splitDecoration(line).body);
+  const startsQuestion = (index: number) =>
+    Q_LABEL.test(splitDecoration(lines[index]).body) || matchLooseStart(lines, index) !== null;
 
   for (let i = 0; i < lines.length; i++) {
     const start = matchVisualStart(lines[i]);
@@ -126,7 +173,7 @@ function takeVisuals(lines: string[]): { lines: string[]; visuals: PastedVisual[
     }
     let end = i + 1;
     while (end < lines.length && !VISUAL_END.test(splitDecoration(lines[end]).body)
-      && !matchVisualStart(lines[end]) && !startsQuestion(lines[end])) end++;
+      && !matchVisualStart(lines[end]) && !startsQuestion(end)) end++;
     const closed = end < lines.length && VISUAL_END.test(splitDecoration(lines[end]).body);
     if (!closed) {
       // The AI forgot "End visual": stop at the next line that belongs to the question.
@@ -194,6 +241,9 @@ export function parseQuestions(input: string): QuestionDraft[] {
   let answer = "";
   let field: "question" | OptionLetter | "extra" | "answer" | "explanation" = "question";
 
+  // Unlabelled lines since the answer or explanation; they may turn out to be the next question.
+  let trailing: string[] = [];
+
   const finish = () => {
     if (!current) return;
     current.question = current.question.trim();
@@ -203,7 +253,7 @@ export function parseQuestions(input: string): QuestionDraft[] {
     drafts.push(current);
   };
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const placeholder = line.match(VISUAL_PLACEHOLDER);
     if (placeholder) {
       if (!current) continue;
@@ -226,10 +276,25 @@ export function parseQuestions(input: string): QuestionDraft[] {
       : !current || hasOptions
         ? body.match(NUMBER_LABEL)
         : null;
-    if (start) {
+    let newQuestion: string | null = start ? cleanValue(start[1], bold) : null;
+    // A question must never disappear into the one before it, so once a question
+    // is complete, also accept other labels, or a new set of options on its own.
+    const complete: boolean = hasOptions && (!!current!.options.D || !!answer);
+    if (newQuestion === null && complete) {
+      const loose = matchLooseStart(lines, index);
+      if (loose && (loose.allOptions || loose.number === drafts.length + 2)) newQuestion = loose.text;
+    }
+    const orphanOptions: boolean = newQuestion === null && complete && !!answer
+      && /^\(?a[.)]/i.test(body) && startsOptionSet(lines, index);
+    if (orphanOptions) {
+      const text = trailing.join("\n").trim();
+      if (field === "explanation" && text) current!.explanation = current!.explanation.slice(0, -trailing.join("\n").length);
+      newQuestion = text;
+    }
+    if (newQuestion !== null) {
       finish();
       current = {
-        question: cleanValue(start[1], bold),
+        question: newQuestion,
         options: { A: "", B: "", C: "", D: "" },
         correct: null,
         explanation: "",
@@ -239,7 +304,8 @@ export function parseQuestions(input: string): QuestionDraft[] {
       };
       answer = "";
       field = "question";
-      continue;
+      trailing = [];
+      if (!orphanOptions) continue;
     }
     if (!current) continue; // Chat text before the first question.
 
@@ -277,12 +343,23 @@ export function parseQuestions(input: string): QuestionDraft[] {
     // Unlabelled line: it continues whatever came before it.
     const text = line.trimEnd();
     if (field === "question") current.question += `\n${text}`;
-    else if (field === "explanation") current.explanation += `\n${text}`;
-    else if (field === "answer") answer = answer || cleanValue(body, bold);
+    else if (field === "explanation") {
+      current.explanation += `\n${text}`;
+      trailing.push(text);
+    } else if (field === "answer") {
+      if (answer) trailing.push(text);
+      else answer = cleanValue(body, bold);
+    }
     else if (field !== "extra" && text.trim()) current.options[field] += ` ${text.trim()}`;
   }
   finish();
   return drafts;
+}
+
+export function slotLabel(slot: VisualSlot): string {
+  if (slot === "question") return "Question visual";
+  if (slot === "explanation") return "Explanation visual";
+  return `Option ${slot} visual`;
 }
 
 /** Problems that must be fixed before a draft can be saved. */
@@ -292,6 +369,8 @@ export function draftProblems(draft: QuestionDraft): string[] {
   const missing = OPTION_LETTERS.filter((l) => !draft.options[l].trim());
   if (missing.length) problems.push(`Missing option ${missing.join(", ")}.`);
   if (!draft.correct) problems.push("Select the correct answer.");
-  if (Object.keys(draft.visualErrors).length) problems.push("Replace or remove the visual that can't be shown.");
+  for (const [slot, error] of Object.entries(draft.visualErrors)) {
+    problems.push(`${slotLabel(slot as VisualSlot)}: ${error}`);
+  }
   return problems;
 }

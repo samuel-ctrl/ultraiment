@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -84,6 +85,10 @@ class QuestionUpdate(BaseModel):
         if v not in ("A", "B", "C", "D"):
             raise ValueError("correct_option must be A, B, C, or D")
         return v
+
+
+class QuestionBulkDelete(BaseModel):
+    question_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
 
 
 class ReorderRequest(BaseModel):

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 
 export interface DropdownMenuItem {
   label: string;
@@ -9,9 +10,12 @@ export interface DropdownMenuItem {
 
 interface DropdownMenuProps {
   items: DropdownMenuItem[];
+  /** Shows a labelled button instead of the three-dot icon. */
+  label?: string;
+  disabled?: boolean;
 }
 
-export function DropdownMenu({ items }: DropdownMenuProps) {
+export function DropdownMenu({ items, label, disabled = false }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -56,11 +60,23 @@ export function DropdownMenu({ items }: DropdownMenuProps) {
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
-        className="p-1.5 rounded-full text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+        disabled={disabled}
+        aria-haspopup="true"
+        aria-expanded={open}
+        className={label
+          ? "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          : "p-1.5 rounded-full text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"}
       >
-        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-          <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-        </svg>
+        {label ? (
+          <>
+            {label}
+            <ChevronDown className="w-4 h-4" />
+          </>
+        ) : (
+          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+          </svg>
+        )}
       </button>
 
       {open && createPortal(

@@ -47,7 +47,7 @@ export function VisualField({ label, visual, error, prompt, onChange, canAdd = t
           {visual ? (
             <VisualFrame visual={visual} title={label} maxHeight={320} className="max-w-lg" />
           ) : (
-            <p className="p-3 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-800">{error}</p>
+            <p className="p-3 rounded-lg border border-red-300 bg-red-50 text-sm text-red-800">{error}</p>
           )}
         </>
       ) : (

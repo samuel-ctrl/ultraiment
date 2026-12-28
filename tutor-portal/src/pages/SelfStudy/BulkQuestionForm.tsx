@@ -1,7 +1,7 @@
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
-import { Toast, useToast, MathText, Button } from "@shared";
+import { Toast, useToast, MathText, Button, ConfirmDialog } from "@shared";
 import api from "../../api/client";
 import {
   OPTION_LETTERS,
@@ -10,13 +10,16 @@ import {
   buildQuestionPrompt,
   draftProblems,
   parseQuestions,
+  slotLabel,
 } from "../../utils/parseQuestions";
 import type { QuestionDraft, VisualSlot } from "../../utils/parseQuestions";
 import { buildVisualPrompt, checkDraftVisuals, visualPayload } from "../../utils/visuals";
 import { VisualField } from "../../components/VisualField";
+import { BulkActions, SelectQuestion, useSelection } from "../../components/BulkActions";
 
 interface ReviewItem extends QuestionDraft {
-  key: number;
+  /** Position in the paste, from 1. Kept when other questions are saved or removed. */
+  number: number;
   editing: boolean;
 }
 
@@ -36,6 +39,9 @@ export default function BulkQuestionForm() {
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [timeLimit, setTimeLimit] = useState("60");
   const [saving, setSaving] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
+  const [foundCount, setFoundCount] = useState(0);
+  const topRef = useRef<HTMLDivElement>(null);
   const { toast, showApiError, showError, dismiss } = useToast();
 
   useEffect(() => {
@@ -74,23 +80,29 @@ export default function BulkQuestionForm() {
     } finally {
       setChecking(false);
     }
-    setItems(drafts.map((d, i) => ({ ...d, key: i, editing: draftProblems({ ...d, visualErrors: {} }).length > 0 })));
-    window.scrollTo(0, 0);
+    setItems(drafts.map((d, i) => ({ ...d, number: i + 1, editing: draftProblems({ ...d, visualErrors: {} }).length > 0 })));
+    setFoundCount(drafts.length);
+    selection.clear();
+    topRef.current?.scrollIntoView();
   };
 
-  const update = (key: number, change: Partial<ReviewItem>) =>
-    setItems((prev) => prev && prev.map((it) => (it.key === key ? { ...it, ...change } : it)));
+  const update = (number: number, change: Partial<ReviewItem>) =>
+    setItems((prev) => prev && prev.map((it) => (it.number === number ? { ...it, ...change } : it)));
 
-  const needFixing = (items ?? []).filter((it) => draftProblems(it).length > 0).length;
+  const ready = (items ?? []).filter((it) => draftProblems(it).length === 0);
+  const broken = (items ?? []).filter((it) => draftProblems(it).length > 0);
+  const asked = Number(count);
+  const selection = useSelection((items ?? []).map((it) => it.number));
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const seconds = Number(timeLimit);
   const timeLimitValid = Number.isInteger(seconds) && seconds >= 10 && seconds <= 300;
 
   const save = async () => {
-    if (!items) return;
+    if (ready.length === 0) return;
     setSaving(true);
     try {
       await api.post(`/topics/${topicId}/questions/bulk`, {
-        questions: items.map((it) => ({
+        questions: ready.map((it) => ({
           question_text: it.question.trim(),
           option_a: it.options.A.trim(),
           option_b: it.options.B.trim(),
@@ -102,7 +114,13 @@ export default function BulkQuestionForm() {
           time_limit_seconds: seconds,
         })),
       });
-      navigate(backPath);
+      if (broken.length === 0) {
+        navigate(backPath);
+        return;
+      }
+      setSavedCount((n) => n + ready.length);
+      setItems(broken);
+      topRef.current?.scrollIntoView();
     } catch (err) {
       showApiError(err, "Failed to create questions.");
     } finally {
@@ -111,7 +129,7 @@ export default function BulkQuestionForm() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div ref={topRef} className="max-w-3xl mx-auto">
       {toast && <Toast message={toast.message} type={toast.type} onDismiss={dismiss} />}
       <button
         onClick={() => navigate(backPath)}
@@ -190,10 +208,48 @@ export default function BulkQuestionForm() {
         </div>
       ) : (
         <div>
+          {savedCount > 0 && (
+            <p role="status" className="mb-4 p-4 rounded-lg border border-green-300 bg-green-50 text-sm font-medium text-green-800">
+              {savedCount} question{savedCount !== 1 ? "s" : ""} added.{" "}
+              {items.length > 0 && "Fix the ones below and add them too."}
+            </p>
+          )}
+          {savedCount === 0 && asked > foundCount && (
+            <p role="alert" className="mb-4 p-4 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-800">
+              <span className="font-semibold">Only {foundCount} of {asked} questions found.</span>{" "}
+              If you expected {asked}, the AI's answer may have been cut off. Ask it for the missing ones and add them separately.
+            </p>
+          )}
+          {broken.length > 0 && (
+            <div role="alert" className="mb-4 p-4 rounded-lg border-2 border-red-300 bg-red-50 text-sm text-red-800">
+              <p className="font-semibold">
+                {broken.length} question{broken.length !== 1 ? "s" : ""} can't be added yet
+              </p>
+              <ul className="mt-2 space-y-2">
+                {broken.map((it) => (
+                  <li key={it.number}>
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById(`bulk-question-${it.number}`)?.scrollIntoView({ behavior: "smooth" })}
+                      className="font-semibold underline"
+                    >
+                      Question {it.number}
+                    </button>
+                    {draftProblems(it).map((problem) => <span key={problem} className="block">{problem}</span>)}
+                  </li>
+                ))}
+              </ul>
+              {ready.length > 0 && (
+                <p className="mt-3">
+                  The other {ready.length} {ready.length !== 1 ? "are" : "is"} fine. You can add {ready.length !== 1 ? "them" : "it"} now and fix {broken.length !== 1 ? "these" : "this one"} after.
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
             <div>
               <p className="text-sm font-medium text-gray-800">
-                {items.length} question{items.length !== 1 ? "s" : ""} found
+                {items.length} question{items.length !== 1 ? "s" : ""} {savedCount > 0 ? "left" : "found"}
               </p>
               <p className="text-sm text-gray-500">
                 Check the correct answers. Click an option to change it.
@@ -215,35 +271,66 @@ export default function BulkQuestionForm() {
             </label>
           </div>
 
+          {items.length > 0 && (
+            <BulkActions
+              selectedCount={selection.selected.length}
+              allSelected={selection.allSelected}
+              onToggleAll={selection.toggleAll}
+              actions={[{ label: "Remove selected", variant: "danger", onClick: () => setConfirmRemove(true) }]}
+              className="mb-3"
+            />
+          )}
+          <ConfirmDialog
+            open={confirmRemove}
+            title={`Remove ${selection.selected.length} question${selection.selected.length !== 1 ? "s" : ""}`}
+            message="They won't be added. Questions you have already added are not affected."
+            confirmLabel="Remove"
+            variant="danger"
+            onConfirm={() => {
+              setItems(items.filter((it) => !selection.isSelected(it.number)));
+              selection.clear();
+              setConfirmRemove(false);
+            }}
+            onCancel={() => setConfirmRemove(false)}
+          />
+
           <div className="space-y-3">
-            {items.map((item, idx) => (
+            {items.map((item) => (
               <ReviewCard
-                key={item.key}
+                key={item.number}
                 item={item}
-                number={idx + 1}
-                onChange={(change) => update(item.key, change)}
-                onRemove={() => setItems(items.filter((it) => it.key !== item.key))}
+                number={item.number}
+                selected={selection.isSelected(item.number)}
+                onToggleSelected={() => selection.toggle(item.number)}
+                onChange={(change) => update(item.number, change)}
+                onRemove={() => setItems(items.filter((it) => it.number !== item.number))}
               />
             ))}
           </div>
 
           <div className="sticky bottom-0 mt-4 p-4 bg-white border border-gray-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
-            <Button variant="outline" color="secondary" disabled={saving} onClick={() => setItems(null)}>
-              Back to pasted text
+            {/* Once some are saved, reviewing the same text again would add them twice. */}
+            <Button
+              variant="outline"
+              color="secondary"
+              disabled={saving}
+              onClick={() => (savedCount > 0 ? navigate(backPath) : setItems(null))}
+            >
+              {savedCount > 0 ? "Finish without the rest" : "Back to pasted text"}
             </Button>
             <div className="flex items-center gap-3">
-              {needFixing > 0 && (
-                <span className="text-sm text-amber-700">
-                  {needFixing} question{needFixing !== 1 ? "s need" : " needs"} fixing
+              {broken.length > 0 && (
+                <span className="text-sm font-medium text-red-700">
+                  {broken.length} question{broken.length !== 1 ? "s need" : " needs"} fixing
                 </span>
               )}
               <Button
                 color="success"
                 loading={saving}
-                disabled={items.length === 0 || needFixing > 0 || !timeLimitValid}
+                disabled={ready.length === 0 || !timeLimitValid}
                 onClick={save}
               >
-                Create {items.length} question{items.length !== 1 ? "s" : ""}
+                Add {ready.length} question{ready.length !== 1 ? "s" : ""}
               </Button>
             </div>
           </div>
@@ -262,16 +349,18 @@ function omit<T extends object>(obj: T, key: keyof T): T {
 interface ReviewCardProps {
   item: ReviewItem;
   number: number;
+  selected: boolean;
+  onToggleSelected: () => void;
   onChange: (change: Partial<ReviewItem>) => void;
   onRemove: () => void;
 }
 
-function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
+function ReviewCard({ item, number, selected, onToggleSelected, onChange, onRemove }: ReviewCardProps) {
   const problems = draftProblems(item);
 
-  const visualField = (slot: VisualSlot, label: string, canAdd: boolean) => (
+  const visualField = (slot: VisualSlot, canAdd: boolean) => (
     <VisualField
-      label={label}
+      label={slotLabel(slot)}
       visual={item.visuals[slot]}
       error={item.visualErrors[slot]}
       prompt={buildVisualPrompt(slot, item)}
@@ -287,9 +376,15 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
   );
 
   return (
-    <div className={`bg-white rounded-lg border p-4 ${problems.length ? "border-amber-300" : "border-gray-200"}`}>
+    <div
+      id={`bulk-question-${number}`}
+      className={`bg-white rounded-lg p-4 scroll-mt-4 ${problems.length ? "border-2 border-red-300" : "border border-gray-200"}`}
+    >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-xs text-gray-400 font-medium pt-1">#{number}</span>
+        <div className="flex items-center gap-3 pt-1">
+          <SelectQuestion number={number} checked={selected} onToggle={onToggleSelected} />
+          <span className="text-xs text-gray-400 font-medium">#{number}</span>
+        </div>
         <div className="flex-1 min-w-0 text-sm text-gray-800">
           {item.editing ? (
             <textarea
@@ -311,14 +406,18 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
         </div>
       </div>
 
-      {problems.length > 0 && <p className="mt-2 text-sm text-amber-700">{problems.join(" ")}</p>}
+      {problems.length > 0 && (
+        <ul className="mt-2 text-sm font-medium text-red-700">
+          {problems.map((problem) => <li key={problem}>{problem}</li>)}
+        </ul>
+      )}
       {item.hasExtraOptions && (
         <p className="mt-2 text-sm text-amber-700">
           This question had more than 4 options. Only A to D are kept.
         </p>
       )}
 
-      {visualField("question", "Question visual", true)}
+      {visualField("question", true)}
 
       <div className="grid sm:grid-cols-2 gap-2 mt-3">
         {OPTION_LETTERS.map((letter) => {
@@ -362,7 +461,7 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
 
       <div className="grid sm:grid-cols-2 gap-x-4">
         {OPTION_LETTERS.map((letter) => (
-          <Fragment key={letter}>{visualField(letter, `Option ${letter} visual`, item.editing)}</Fragment>
+          <Fragment key={letter}>{visualField(letter, item.editing)}</Fragment>
         ))}
       </div>
 
@@ -383,7 +482,7 @@ function ReviewCard({ item, number, onChange, onRemove }: ReviewCardProps) {
           </div>
         )
       )}
-      {visualField("explanation", "Explanation visual", true)}
+      {visualField("explanation", true)}
     </div>
   );
 }

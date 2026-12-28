@@ -14,6 +14,7 @@ import {
 } from "@shared";
 import type { Question } from "@shared";
 import api from "../../api/client";
+import { BulkActions, SelectQuestion, useSelection } from "../../components/BulkActions";
 
 interface QuizSetInfo {
   id: string;
@@ -29,6 +30,9 @@ export default function QuizSetQuestions() {
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Question | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const selection = useSelection(questions.map((q) => q.id));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const { toast, showApiError, showSuccess, dismiss } = useToast();
 
@@ -71,6 +75,21 @@ export default function QuizSetQuestions() {
       showApiError(err, "Failed to delete question.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    setBulkDeleting(true);
+    try {
+      const { data } = await api.post("/questions/bulk-delete", { question_ids: selection.selected });
+      showSuccess(`${data.deleted} question${data.deleted !== 1 ? "s" : ""} deleted.`);
+      selection.clear();
+      fetchData();
+    } catch (err) {
+      showApiError(err, "Failed to delete the questions.");
+    } finally {
+      setBulkDeleting(false);
+      setConfirmBulkDelete(false);
     }
   };
 
@@ -131,6 +150,12 @@ export default function QuizSetQuestions() {
         />
       ) : (
         <div className="space-y-3">
+          <BulkActions
+            selectedCount={selection.selected.length}
+            allSelected={selection.allSelected}
+            onToggleAll={selection.toggleAll}
+            actions={[{ label: "Delete selected", variant: "danger", onClick: () => setConfirmBulkDelete(true) }]}
+          />
           {questions.map((q, idx) => (
             <div
               key={q.id}
@@ -141,6 +166,11 @@ export default function QuizSetQuestions() {
                 onClick={() => setExpandedId(expandedId === q.id ? null : q.id)}
               >
                 <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <SelectQuestion
+                    number={idx + 1}
+                    checked={selection.isSelected(q.id)}
+                    onToggle={() => selection.toggle(q.id)}
+                  />
                   <span className="text-xs text-gray-400 font-medium w-6 shrink-0">
                     #{idx + 1}
                   </span>
@@ -235,6 +265,18 @@ export default function QuizSetQuestions() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title={`Delete ${selection.selected.length} question${selection.selected.length !== 1 ? "s" : ""}`}
+        alertMessage="This action cannot be undone."
+        message="Students' answers to these questions will be deleted too."
+        confirmLabel="Delete"
+        variant="danger"
+        countdownSeconds={5}
+        onConfirm={handleBulkDelete}
+        onCancel={() => setConfirmBulkDelete(false)}
+        loading={bulkDeleting}
+      />
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete Question"

@@ -36,6 +36,7 @@ ACTION_LABELS: dict[str, str] = {
     "create_question_endpoint": "Created question",
     "update_question_endpoint": "Updated question",
     "delete_question_endpoint": "Deleted question",
+    "bulk_delete_questions_endpoint": "Bulk-deleted questions",
     "bulk_create_questions_endpoint": "Bulk-created questions",
 
     # quiz sets

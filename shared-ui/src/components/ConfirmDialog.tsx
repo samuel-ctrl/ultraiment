@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useLayoutEffect } from "react";
 import { Button } from "./Button";
 import { AlertCard } from "./AlertCard";
 
@@ -31,7 +31,8 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [countdown, setCountdown] = useState(0);
 
-  useEffect(() => {
+  // Before paint, so the confirm button is never clickable ahead of the countdown.
+  useLayoutEffect(() => {
     if (!open || !countdownSeconds) {
       setCountdown(0);
       return;

@@ -2,7 +2,7 @@ import math
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.book_assignment import BookAssignment
@@ -152,6 +152,13 @@ async def update_questions(db: AsyncSession, updates: list[tuple[Question, dict]
 async def delete_question(db: AsyncSession, question: Question) -> None:
     await db.delete(question)
     await db.commit()
+
+
+async def bulk_delete_questions(db: AsyncSession, question_ids: list[uuid.UUID]) -> int:
+    """Delete all of them or, on an error, none. Ids already gone are ignored."""
+    result = await db.execute(delete(Question).where(Question.id.in_(question_ids)))
+    await db.commit()
+    return result.rowcount
 
 
 async def list_questions(

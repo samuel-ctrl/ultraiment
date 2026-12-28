@@ -7,6 +7,7 @@ from app.dependencies import get_db, require_student, require_tutor
 from app.schemas.pagination import PaginatedResponse
 from app.schemas.quiz import (
     QuestionBulkCreate,
+    QuestionBulkDelete,
     QuestionCreate,
     QuestionOut,
     QuestionUpdate,
@@ -20,6 +21,7 @@ from app.schemas.quiz import (
 )
 from app.services.quiz import (
     bulk_create_questions,
+    bulk_delete_questions,
     complete_quiz,
     create_question,
     delete_question,
@@ -270,6 +272,16 @@ async def delete_question_endpoint(
     if question is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
     await delete_question(db, question)
+
+
+@router.post("/api/questions/bulk-delete")
+async def bulk_delete_questions_endpoint(
+    body: QuestionBulkDelete,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    require_tutor(request)
+    return {"deleted": await bulk_delete_questions(db, body.question_ids)}
 
 
 @router.put("/api/topics/{topic_id}/questions/reorder")

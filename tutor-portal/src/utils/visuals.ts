@@ -7,7 +7,7 @@ import type { QuestionDraft, VisualSlot } from "./parseQuestions";
 const MAX_VISUAL_CHARS = 30_000;
 
 export const VISUAL_CUT_OFF = "This visual was cut off. Ask the AI for it again.";
-const NOT_A_VISUAL = "No visual found in this text. Copy the AI's whole reply and paste it again.";
+const NOT_A_VISUAL = "No usable visual was found. Ask the AI for it again and paste its whole reply.";
 
 export const VISUAL_RULES = `- Choose the format that teaches best: animated SVG for drawings, processes and motion; Mermaid for flowcharts, cycles and sequences; HTML with CSS and JavaScript when students should move a slider or press a button.
 - Use animation to teach, such as showing steps in order, movement or change. Keep the final state readable.
