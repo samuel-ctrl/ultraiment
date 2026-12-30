@@ -182,12 +182,12 @@ export default function QuestionForm() {
         </button>
       </div>
 
-      {params.topicId && (
+      {!isEdit && (
         <p className="text-sm text-gray-500 mb-4">
           Adding several questions?{" "}
           <button
             type="button"
-            onClick={() => navigate(`/self-study/topics/${topicId}/questions/bulk`)}
+            onClick={() => navigate(`${backPath}/bulk`)}
             className="text-primary-600 hover:text-primary-700"
           >
             Paste them all at once

@@ -107,6 +107,7 @@ function AppShell() {
           <Route path="/quiz-sets/:id/edit" element={<QuizSetForm />} />
           <Route path="/quiz-sets/:id/questions" element={<QuizSetQuestions />} />
           <Route path="/quiz-sets/:quizSetId/questions/new" element={<QuestionForm />} />
+          <Route path="/quiz-sets/:quizSetId/questions/bulk" element={<BulkQuestionForm />} />
           <Route path="/quiz-sets/:id/assign" element={<QuizSetAssign />} />
           <Route path="/quiz-sets/:id/leaderboard" element={<QuizSetLeaderboard />} />
           <Route path="/quiz-sets/:id/live/:code" element={<LiveQuizHost />} />

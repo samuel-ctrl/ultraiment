@@ -135,6 +135,9 @@ export default function QuizSetQuestions() {
           <Button color="success" onClick={() => navigate(`/quiz-sets/${quizSetId}/questions/new`)}>
             + Add Question
           </Button>
+          <Button onClick={() => navigate(`/quiz-sets/${quizSetId}/questions/bulk`)}>
+            Bulk Add
+          </Button>
         </div>
       </div>
 

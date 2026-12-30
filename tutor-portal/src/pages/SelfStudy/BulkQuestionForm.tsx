@@ -26,10 +26,13 @@ interface ReviewItem extends QuestionDraft {
 const inputClass =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent";
 
+/** Adds pasted questions to a topic, or to a quiz set when the route has a quizSetId. */
 export default function BulkQuestionForm() {
-  const { topicId } = useParams<{ topicId: string }>();
+  const { topicId, quizSetId } = useParams<{ topicId: string; quizSetId: string }>();
+  const apiPath = quizSetId ? `/quiz-sets/${quizSetId}` : `/topics/${topicId}`;
+  const backPath = quizSetId ? `/quiz-sets/${quizSetId}/questions` : `/self-study/topics/${topicId}/questions`;
   const navigate = useNavigate();
-  const [topicTitle, setTopicTitle] = useState("");
+  const [title, setTitle] = useState("");
   const [count, setCount] = useState("5");
   const [withVisuals, setWithVisuals] = useState(true);
   const [checking, setChecking] = useState(false);
@@ -45,13 +48,12 @@ export default function BulkQuestionForm() {
   const { toast, showApiError, showError, dismiss } = useToast();
 
   useEffect(() => {
-    api.get(`/topics/${topicId}`)
-      .then((res) => setTopicTitle(res.data.title))
-      .catch((err) => showApiError(err, "Failed to load topic."));
-  }, [topicId]);
+    api.get(apiPath)
+      .then((res) => setTitle(quizSetId ? res.data.name : res.data.title))
+      .catch((err) => showApiError(err, `Failed to load ${quizSetId ? "quiz set" : "topic"}.`));
+  }, [apiPath]);
 
-  const backPath = `/self-study/topics/${topicId}/questions`;
-  const prompt = buildQuestionPrompt(topicTitle || "your topic", Number(count) || 5, withVisuals);
+  const prompt = buildQuestionPrompt(title || "your topic", Number(count) || 5, withVisuals);
 
   const copyPrompt = async () => {
     try {
@@ -101,7 +103,7 @@ export default function BulkQuestionForm() {
     if (ready.length === 0) return;
     setSaving(true);
     try {
-      await api.post(`/topics/${topicId}/questions/bulk`, {
+      await api.post(`${apiPath}/questions/bulk`, {
         questions: ready.map((it) => ({
           question_text: it.question.trim(),
           option_a: it.options.A.trim(),
@@ -139,8 +141,8 @@ export default function BulkQuestionForm() {
       </button>
       <h1 className="text-xl font-semibold text-gray-800 mb-6">
         Bulk Add Questions
-        {topicTitle && (
-          <span className="text-sm font-normal text-gray-500 ml-2">— {topicTitle}</span>
+        {title && (
+          <span className="text-sm font-normal text-gray-500 ml-2">— {title}</span>
         )}
       </h1>
 
