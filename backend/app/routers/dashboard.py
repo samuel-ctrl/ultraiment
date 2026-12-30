@@ -3,9 +3,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, require_tutor
-from app.models.book_assignment import BookAssignment
 from app.models.quiz_progress import QuizProgress
 from app.models.user import User, UserType
+from app.services.topic_progress import get_assignment_completion_rate
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -35,31 +35,8 @@ async def get_dashboard_stats(
     ).scalar()
     avg_quiz_score = round(avg_score, 1) if avg_score is not None else 0
 
-    # Assignment completion rate: students who completed any topic quiz / students with assignments
-    total_assignments = (
-        await db.execute(select(func.count()).select_from(BookAssignment))
-    ).scalar() or 0
-
-    students_with_assignments = (
-        await db.execute(
-            select(func.count(func.distinct(BookAssignment.student_id)))
-        )
-    ).scalar() or 0
-
-    students_completed_quiz = (
-        await db.execute(
-            select(func.count(func.distinct(QuizProgress.student_id))).where(
-                QuizProgress.is_completed == True,  # noqa: E712
-                QuizProgress.quiz_source == "topic",
-            )
-        )
-    ).scalar() or 0
-
-    completion_rate = (
-        round(min(100.0, (students_completed_quiz / students_with_assignments) * 100), 1)
-        if students_with_assignments > 0
-        else 0
-    )
+    # Assignment completion rate: finished topics / all assigned topics
+    completion_rate = await get_assignment_completion_rate(db)
 
     # Top performers: students with average completed quiz score >= 80%
     top_performers_q = (

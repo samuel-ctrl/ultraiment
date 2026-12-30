@@ -22,7 +22,7 @@ from app.services.book import (
 )
 from app.services.book_recap import create_or_update_book_recap, get_book_recap
 from app.services.subject import get_subject
-from app.services.topic_progress import get_topic_progress
+from app.services.topic_progress import get_assigned_books_progress, get_topic_progress
 
 router = APIRouter(tags=["books"])
 
@@ -195,7 +195,7 @@ async def list_student_books(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """List books assigned to the current student with topic counts."""
+    """List books assigned to the current student with topic counts and progress."""
     student = require_student(request)
 
     query = (
@@ -209,8 +209,12 @@ async def list_student_books(
     book_ids = [b.id for b in results]
     topic_counts = await get_topic_counts(db, book_ids)
 
-    items = [
-        {
+    progress = await get_assigned_books_progress(db, student.id)
+
+    items = []
+    for book in results:
+        p = progress.get(book.id)
+        items.append({
             "id": str(book.id),
             "title": book.title,
             "description": book.description,
@@ -218,9 +222,11 @@ async def list_student_books(
             "standard": book.standard,
             "subject_id": str(book.subject_id),
             "topic_count": topic_counts.get(book.id, 0),
-        }
-        for book in results
-    ]
+            # Only topics with a video or a quiz can be finished
+            "trackable_topic_count": p.trackable_topics if p else 0,
+            "completed_topic_count": p.completed_topics if p else 0,
+            "is_started": p.is_started if p else False,
+        })
     return {"items": items}
 
 

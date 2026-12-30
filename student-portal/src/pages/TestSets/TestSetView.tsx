@@ -173,8 +173,8 @@ export default function TestSetView() {
         {/* Submit Button */}
         <button
           onClick={handleSubmit}
-          disabled={toggling}
-          className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+          disabled={toggling || (!submitted && !submissionLink.trim())}
+          className={`px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
             submitted
               ? "bg-green-100 text-green-700 hover:bg-green-200"
               : "bg-primary-600 text-white hover:bg-primary-700"

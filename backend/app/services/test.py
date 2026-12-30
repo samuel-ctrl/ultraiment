@@ -165,6 +165,11 @@ async def toggle_submission(
     )
     submission = result.scalar_one_or_none()
 
+    submission_link = (submission_link or "").strip() or None
+    is_submitting = submission is None or submission.submitted_at is None
+    if is_submitting and submission_link is None:
+        raise ValueError("Add the link to your answer before submitting")
+
     if not submission:
         submission = TestSubmission(
             test_id=test_id,

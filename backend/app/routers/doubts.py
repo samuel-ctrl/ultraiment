@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_db, get_current_user, require_student, require_tutor
 from app.models.doubt import Doubt as DoubtModel, DoubtComment as DoubtCommentModel
@@ -21,6 +22,21 @@ from app.services.notification_service import create_and_notify
 from app.websocket_manager import manager
 
 router = APIRouter(tags=["doubts"])
+
+
+def _require_doubt_access(user: User, doubt: DoubtModel) -> None:
+    """Students may open their own doubts and those of their standard and section.
+
+    A student without a section sees their whole standard. Expects
+    ``doubt.student`` to be loaded.
+    """
+    if user.user_type != UserType.student or doubt.student_id == user.id:
+        return
+    owner = doubt.student
+    same_standard = bool(user.standard) and owner.standard == user.standard
+    same_section = not user.section or owner.section == user.section
+    if not (same_standard and same_section):
+        raise HTTPException(status_code=403, detail="This doubt is not from your class")
 
 
 # ============================================================================
@@ -53,11 +69,12 @@ async def list_doubts_endpoint(
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid book_id")
 
-    # Students only see doubts from their own standard
+    # Students only see doubts from their own standard and section
     effective_standard = standard or None
     effective_section = section or None
     if user.user_type == UserType.student:
-        # Force student's own standard. If they have none, return nothing
+        # Force student's own standard and section (whole standard when they
+        # have no section). If they have no standard, return nothing
         # (unless they're filtering to just their own doubts via my_doubts).
         if not user.standard:
             if not my_doubts:
@@ -67,6 +84,7 @@ async def list_doubts_endpoint(
             effective_standard = None
         else:
             effective_standard = user.standard
+        effective_section = user.section or None
 
     items, total, pg, ps, total_pages = await list_doubts(
         db, page=page, page_size=page_size, search=search,
@@ -146,11 +164,12 @@ async def get_doubt_endpoint(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    get_current_user(request)
+    user = get_current_user(request)
 
     doubt = await get_doubt(db, doubt_id)
     if not doubt:
         raise HTTPException(status_code=404, detail="Doubt not found")
+    _require_doubt_access(user, doubt)
 
     comments = [
         DoubtCommentOut(
@@ -364,10 +383,15 @@ async def create_comment_endpoint(
 ):
     user = get_current_user(request)
 
-    doubt_result = await db.execute(select(DoubtModel).where(DoubtModel.id == doubt_id))
+    doubt_result = await db.execute(
+        select(DoubtModel)
+        .options(selectinload(DoubtModel.student))
+        .where(DoubtModel.id == doubt_id)
+    )
     doubt_obj = doubt_result.scalar_one_or_none()
     if not doubt_obj:
         raise HTTPException(status_code=404, detail="Doubt not found")
+    _require_doubt_access(user, doubt_obj)
 
     comment = await create_comment(db, doubt_id, user.id, body.content)
 
@@ -561,10 +585,18 @@ async def list_book_doubts(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
-    get_current_user(request)
+    user = get_current_user(request)
+
+    # Same visibility as the main list; without a standard, only their own.
+    scope = {}
+    if user.user_type == UserType.student:
+        if user.standard:
+            scope = {"standard": user.standard, "section": user.section or None}
+        else:
+            scope = {"student_id": user.id}
 
     items, total, pg, ps, total_pages = await list_doubts(
-        db, page=page, page_size=page_size, book_id=book_id,
+        db, page=page, page_size=page_size, book_id=book_id, **scope,
     )
 
     return PaginatedResponse(
