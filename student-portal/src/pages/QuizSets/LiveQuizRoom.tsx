@@ -7,13 +7,14 @@ import {
 } from "@shared";
 import type {
   LiveQuizRoomSnapshot, Question, LiveQuizLeaderboardEntry,
-  LiveQuizParticipant,
+  LiveQuizParticipant, LiveQuizAnswer, ReviewQuestion,
 } from "@shared";
 import api from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useWS } from "../../context/WebSocketContext";
 import { useNoInterruptions } from "../../context/EngagementContext";
 import QuestionCard from "../SelfStudy/QuestionCard";
+import QuizReview from "../SelfStudy/QuizReview";
 
 type RoomEventPayload = {
   code?: string;
@@ -33,6 +34,20 @@ function formatTime(total: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** The room reveals correct answers only once it has finished. */
+function buildReview(questions: Question[], answers: Record<string, LiveQuizAnswer>): ReviewQuestion[] {
+  return questions.flatMap((q) => {
+    if (!q.correct_option) return [];
+    const selected = answers[q.id]?.selected_option ?? undefined;
+    return [{
+      ...q,
+      correct_option: q.correct_option,
+      selected_option: selected,
+      is_correct: selected === q.correct_option,
+    }];
+  });
 }
 
 export default function LiveQuizRoom() {
@@ -238,6 +253,7 @@ export default function LiveQuizRoom() {
 
   const youFinished = snapshot.you_finished;
   const currentQuestion = snapshot.questions[currentIdx];
+  const review = snapshot.status === "finished" ? buildReview(snapshot.questions, snapshot.your_answers) : [];
   const myAnswer = currentQuestion ? snapshot.your_answers[currentQuestion.id] : undefined;
 
   return (
@@ -392,25 +408,28 @@ export default function LiveQuizRoom() {
       )}
 
       {snapshot.status === "finished" && (
-        <div className="grid md:grid-cols-3 gap-4">
-          <div className="md:col-span-2 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold mb-2">🎉 Quiz Complete</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              Final scores are in. See how you ranked on the right.
-            </p>
-            <Button
-              color="primary"
-              variant="outline"
-              size="sm"
-              className="mt-4"
-              onClick={() =>
-                snapshot.quiz_source === "topic"
-                  ? navigate(`/self-study/topics/${snapshot.topic_id ?? ""}`)
-                  : navigate(`/quiz-sets/${snapshot.quiz_set_id}`)
-              }
-            >
-              Back to Quiz
-            </Button>
+        <div className="grid md:grid-cols-3 gap-4 items-start">
+          <div className="md:col-span-2 space-y-6">
+            <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+              <h2 className="text-lg font-semibold mb-2">🎉 Quiz Complete</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                Final scores are in. See how you ranked on the right.
+              </p>
+              <Button
+                color="primary"
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={() =>
+                  snapshot.quiz_source === "topic"
+                    ? navigate(`/self-study/topics/${snapshot.topic_id ?? ""}`)
+                    : navigate(`/quiz-sets/${snapshot.quiz_set_id}`)
+                }
+              >
+                Back to Quiz
+              </Button>
+            </div>
+            {review.length > 0 && <QuizReview review={review} />}
           </div>
           <LiveLeaderboard
             entries={snapshot.leaderboard}
