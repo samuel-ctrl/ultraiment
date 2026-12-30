@@ -178,7 +178,6 @@ async def book(db: AsyncSession, subject: Subject, tutor: User) -> Book:
         id=uuid.uuid4(),
         title="Algebra Basics",
         description="Introduction to algebra",
-        video_url="https://drive.google.com/file/d/abc123/view",
         standard="5",
         subject_id=subject.id,
         created_by=str(tutor.id),

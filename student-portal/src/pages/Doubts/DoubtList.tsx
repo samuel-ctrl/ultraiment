@@ -21,6 +21,7 @@ export default function DoubtList() {
   const bookIdParam = searchParams.get("book_id") || "";
   const { user } = useAuth();
   const studentStandard = user?.standard || "";
+  const studentSection = user?.section || "";
   const [doubts, setDoubts] = useState<Doubt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,10 +131,10 @@ export default function DoubtList() {
           <select
             value={studentStandard}
             disabled
-            title="You can only view doubts for your standard"
+            title={studentSection ? "You can only view doubts for your standard and section" : "You can only view doubts for your standard"}
             className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 cursor-not-allowed"
           >
-            <option value={studentStandard}>{studentStandard}</option>
+            <option value={studentStandard}>{studentSection ? `${studentStandard} - ${studentSection}` : studentStandard}</option>
           </select>
         )}
         <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 dark:text-gray-100 cursor-pointer">

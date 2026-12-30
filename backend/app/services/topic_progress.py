@@ -7,9 +7,10 @@ after two batch fetches (WatchProgress + QuizProgress) and one count query.
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import Select, and_, case, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.book_assignment import BookAssignment
 from app.models.question import Question
 from app.models.quiz_progress import QuizProgress
 from app.models.topic import Topic
@@ -118,6 +119,77 @@ async def get_topic_progress(
         prev_complete = is_complete
 
     return progress_list
+
+
+@dataclass
+class BookProgressData:
+    trackable_topics: int
+    completed_topics: int
+    is_started: bool
+
+
+def _assigned_topic_progress() -> Select:
+    """One row per (student, topic of an assigned book) with 0/1 done and started.
+
+    "Done" is the unlock rule above: video watched and quiz completed, where the
+    topic has them. Topics with neither are left out, because a student has
+    nothing to finish there and they would count as done before being opened.
+    """
+    has_video = func.coalesce(Topic.video_url, "") != ""
+    has_questions = select(Question.id).where(Question.topic_id == Topic.id).exists()
+    done = and_(
+        or_(not_(has_video), WatchProgress.completed.is_(True)),
+        or_(not_(has_questions), QuizProgress.is_completed.is_(True)),
+    )
+    started = or_(
+        WatchProgress.watch_percentage > 0,
+        WatchProgress.completed.is_(True),
+        QuizProgress.started_at.is_not(None),
+        QuizProgress.is_completed.is_(True),
+    )
+    return (
+        select(
+            BookAssignment.student_id,
+            BookAssignment.book_id,
+            case((done, 1), else_=0).label("done"),
+            case((started, 1), else_=0).label("started"),
+        )
+        .join(Topic, Topic.book_id == BookAssignment.book_id)
+        .outerjoin(WatchProgress, and_(
+            WatchProgress.topic_id == Topic.id,
+            WatchProgress.student_id == BookAssignment.student_id,
+        ))
+        .outerjoin(QuizProgress, and_(
+            QuizProgress.topic_id == Topic.id,
+            QuizProgress.student_id == BookAssignment.student_id,
+            QuizProgress.quiz_source == "topic",
+        ))
+        .where(or_(has_video, has_questions))
+    )
+
+
+async def get_assigned_books_progress(
+    db: AsyncSession, student_id: uuid.UUID
+) -> dict[uuid.UUID, BookProgressData]:
+    """Progress in each assigned book, in one query. Books with nothing to finish are absent."""
+    rows = _assigned_topic_progress().where(BookAssignment.student_id == student_id).subquery()
+    result = await db.execute(
+        select(rows.c.book_id, func.count(), func.sum(rows.c.done), func.max(rows.c.started))
+        .group_by(rows.c.book_id)
+    )
+    return {
+        book_id: BookProgressData(total, int(done), bool(started))
+        for book_id, total, done, started in result.all()
+    }
+
+
+async def get_assignment_completion_rate(db: AsyncSession) -> float:
+    """Percentage of all assigned topics that students have finished."""
+    rows = _assigned_topic_progress().subquery()
+    total, done = (
+        await db.execute(select(func.count(), func.sum(rows.c.done)).select_from(rows))
+    ).one()
+    return round(int(done) / total * 100, 1) if total else 0
 
 
 async def is_test_unlocked(

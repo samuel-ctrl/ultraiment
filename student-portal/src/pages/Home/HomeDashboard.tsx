@@ -57,6 +57,10 @@ export default function HomeDashboard() {
         const allTasks: TaskItem[] = [];
 
         books.forEach((book: any) => {
+          const total = book.trackable_topic_count || 0;
+          const completed = book.completed_topic_count || 0;
+          const isDone = total > 0 && completed >= total;
+
           pending.push({
             id: book.id,
             title: book.title,
@@ -71,8 +75,8 @@ export default function HomeDashboard() {
             subject: book.subject_name || "Book",
             date: book.assigned_at || book.created_at || "",
             type: "book",
-            status: "todo",
-            progress: 0,
+            status: isDone ? "done" : book.is_started ? "in_progress" : "todo",
+            progress: total > 0 ? Math.floor((completed / total) * 100) : 0,
           });
         });
 

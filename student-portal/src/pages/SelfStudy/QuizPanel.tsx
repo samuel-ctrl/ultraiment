@@ -66,6 +66,7 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
           await api.post(getApiPath(`/quiz/complete`));
           const freshRes = await api.get(getApiPath(`/quiz`));
           setProgress(freshRes.data.progress);
+          setReview(freshRes.data.review || null);
           setQuizState("completed");
         } else {
           setTimeLeft(remaining);
@@ -111,22 +112,6 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [quizState]);
-
-  // Auto-complete on page unload
-  useEffect(() => {
-    if (quizState !== "active") return;
-    const handleUnload = () => {
-      const beaconPath = quizSource === "topic"
-        ? `/api/topics/${quizId}/quiz/complete`
-        : `/api/quiz-sets/${quizId}/quiz/complete`;
-      navigator.sendBeacon(
-        beaconPath,
-        new Blob([JSON.stringify({})], { type: "application/json" })
-      );
-    };
-    window.addEventListener("beforeunload", handleUnload);
-    return () => window.removeEventListener("beforeunload", handleUnload);
-  }, [quizState, quizId]);
 
   const handleComplete = async () => {
     try {
@@ -285,7 +270,11 @@ export default function QuizPanel({ quizSource, quizId, displayTitle, onComplete
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-0.5">&#8226;</span>
-                <span>If you leave or time runs out, the quiz will be <strong>auto-submitted</strong></span>
+                <span>If you leave, <strong>the timer keeps running</strong>. Your answers are saved, and you can continue until time runs out</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-0.5">&#8226;</span>
+                <span>When time runs out, the quiz is <strong>submitted</strong> with the answers you gave</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-0.5">&#8226;</span>

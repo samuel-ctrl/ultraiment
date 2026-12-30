@@ -212,7 +212,10 @@ async def submit_test(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Complete all topics to unlock the test")
 
     submission_link = body.submission_link if body else None
-    submission = await toggle_submission(db, test.id, student.id, submission_link=submission_link)
+    try:
+        submission = await toggle_submission(db, test.id, student.id, submission_link=submission_link)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     return TestSubmissionStatus(
         has_submitted=submission.submitted_at is not None,
