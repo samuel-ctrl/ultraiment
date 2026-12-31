@@ -130,7 +130,7 @@ export default function LearningZoneQuizList() {
               <BookThumbnail
                 src={resolveThumbnailUrl(row.book_thumbnail_url)}
                 alt={row.book_title}
-                className={`h-32 rounded ${!row.is_quiz_unlocked ? "grayscale" : ""}`}
+                className={`aspect-video rounded ${!row.is_quiz_unlocked ? "grayscale" : ""}`}
               />
               {!row.is_quiz_unlocked && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded">

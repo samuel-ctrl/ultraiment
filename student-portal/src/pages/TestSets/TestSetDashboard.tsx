@@ -94,7 +94,7 @@ export default function TestSetDashboard() {
               className="bg-[rgb(191_189_207_/_38%)] rounded-lg border border-gray-200 dark:border-gray-700 p-4 hover:shadow-lg hover:border-primary-300 transition-all cursor-pointer"
               onClick={() => navigate(`/test-sets/${row.id}`)}
             >
-              <div className="mb-3 h-32 bg-gray-200 dark:bg-gray-600 rounded overflow-hidden">
+              <div className="mb-3 aspect-video bg-gray-200 dark:bg-gray-600 rounded overflow-hidden">
                 <MediaImage
                   src={row.thumbnail_url}
                   resolvePath={assetUrl}

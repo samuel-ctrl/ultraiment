@@ -58,7 +58,7 @@ export default function Login() {
           >
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Login ID
+                Login ID or email
               </label>
               <input
                 type="text"
@@ -66,7 +66,7 @@ export default function Login() {
                 onChange={(e) => setLoginId(e.target.value)}
                 required
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                placeholder="yourname@example.com"
+                placeholder="Login ID or yourname@example.com"
               />
             </div>
             <div>

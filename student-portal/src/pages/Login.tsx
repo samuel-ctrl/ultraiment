@@ -61,7 +61,7 @@ export default function Login() {
           >
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
-                Login ID
+                Login ID or email
               </label>
               <input
                 type="text"

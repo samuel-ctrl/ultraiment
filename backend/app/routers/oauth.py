@@ -149,7 +149,7 @@ def _consent_page(client: OAuthClient, params: dict[str, str], login_id: str = "
 <li>Create and edit learning content</li><li>Assign books to students</li></ul>
 <p>It can't delete anything or see your password.</p>
 <form method="post" action="/oauth/authorize">{hidden}
-<label>Login ID<input name="login_id" value="{escape(login_id)}" autocomplete="username" required></label>
+<label>Login ID or email<input name="login_id" value="{escape(login_id)}" autocomplete="username" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <div class="row"><button name="decision" value="cancel" formnovalidate>Cancel</button>
 <button class="main" name="decision" value="allow">Sign in and allow</button></div></form>
@@ -225,7 +225,7 @@ async def authorize_submit(request: Request, db: AsyncSession = Depends(get_db))
             action="login_failed", actor_name=login_id[:255], status_code=401, outcome="client_error",
             error_message="Claude connector: invalid credentials or not a tutor", **log,
         )
-        return _consent_page(client, params, login_id, "Check your login ID and password. Only tutors can connect.", 401)
+        return _consent_page(client, params, login_id, "Check your login ID or email and password. Only tutors can connect.", 401)
     if user.must_change_password:
         return _consent_page(
             client, params, login_id, "Sign in to the tutor portal and change your password first, then try again.", 403

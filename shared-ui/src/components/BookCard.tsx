@@ -1,4 +1,3 @@
-import React from "react";
 import { toDriveThumbnailUrl } from "../utils/googleDrive";
 import { BookThumbnail } from "./BookThumbnail";
 
@@ -8,7 +7,6 @@ interface BookCardProps {
   thumbnailUrl?: string;
   topicCount?: number;
   onClick?: () => void;
-  actions?: React.ReactNode;
 }
 
 export function BookCard({
@@ -17,7 +15,6 @@ export function BookCard({
   thumbnailUrl,
   topicCount,
   onClick,
-  actions,
 }: BookCardProps) {
   const resolvedSrc = thumbnailUrl ? toDriveThumbnailUrl(thumbnailUrl) : thumbnailUrl;
 
@@ -41,11 +38,6 @@ export function BookCard({
             </span>
           )}
         </div>
-        {actions && (
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-end mt-2">
-            {actions}
-          </div>
-        )}
       </div>
     </div>
   );

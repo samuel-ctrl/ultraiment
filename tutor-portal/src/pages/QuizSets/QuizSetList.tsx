@@ -6,7 +6,6 @@ import {
   Toast,
   useToast,
   PageHeader,
-  DropdownMenu,
   QuizThumbnail,
 } from "@shared";
 import type { QuizSet, ColumnDef, PaginatedResponse, TableQueryParams, DropdownMenuItem, LiveQuizRoomSnapshot } from "@shared";
@@ -101,7 +100,7 @@ export default function QuizSetList() {
           { label: "Edit", onClick: () => navigate(`/quiz-sets/${row.id}/edit`) },
           { label: "Delete", onClick: () => setDeleteTarget(row), variant: "danger" },
         ]}
-        renderCard={(row, cardActions) => (
+        renderCard={(row) => (
           <div
             className="bg-[rgb(191_189_207_/_38%)] rounded-lg border border-gray-200 hover:shadow-md transition-shadow cursor-pointer"
             onClick={() => navigate(`/quiz-sets/${row.id}/questions`)}
@@ -109,15 +108,10 @@ export default function QuizSetList() {
             <QuizThumbnail src={resolveThumbnailUrl(row.thumbnail_url)} alt={row.name} className="aspect-video rounded-t-lg" />
             <div className="p-3">
               <h4 className="font-medium text-gray-800 text-sm truncate">{row.name}</h4>
-              <div className="flex items-center justify-between mt-1">
+              <div className="mt-1">
                 <span className="px-2 py-0.5 bg-primary-50 text-primary-600 text-xs rounded">
                   {row.question_count} Q{row.question_count !== 1 ? "s" : ""}
                 </span>
-                {cardActions && (
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu items={cardActions} />
-                  </div>
-                )}
               </div>
             </div>
           </div>

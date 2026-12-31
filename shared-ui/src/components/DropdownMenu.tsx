@@ -13,9 +13,11 @@ interface DropdownMenuProps {
   /** Shows a labelled button instead of the three-dot icon. */
   label?: string;
   disabled?: boolean;
+  /** Solid round button that stays visible on top of a picture. */
+  floating?: boolean;
 }
 
-export function DropdownMenu({ items, label, disabled = false }: DropdownMenuProps) {
+export function DropdownMenu({ items, label, disabled = false, floating = false }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -63,8 +65,12 @@ export function DropdownMenu({ items, label, disabled = false }: DropdownMenuPro
         disabled={disabled}
         aria-haspopup="true"
         aria-expanded={open}
+        aria-label={label ? undefined : "More actions"}
+        title={label ? undefined : "More actions"}
         className={label
           ? "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          : floating
+          ? "flex items-center justify-center w-8 h-8 rounded-full bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-100 shadow-md border border-gray-200 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           : "p-1.5 rounded-full text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"}
       >
         {label ? (

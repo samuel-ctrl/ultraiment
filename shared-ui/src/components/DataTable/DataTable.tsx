@@ -12,6 +12,7 @@ import { TableSortHeader } from "./TableSortHeader";
 import { TablePagination } from "./TablePagination";
 import { LoadingSpinner } from "../LoadingSpinner";
 import { Button } from "../Button";
+import { CardGrid } from "../CardGrid";
 import { DropdownMenu } from "../DropdownMenu";
 import type { DropdownMenuItem } from "../DropdownMenu";
 
@@ -28,7 +29,9 @@ interface DataTableProps<T> {
   rowKey?: (row: T) => string;
   addButtonLabel?: string;
   onAddClick?: () => void;
-  renderCard?: (row: T, actions?: DropdownMenuItem[]) => React.ReactNode;
+  /** Enables the card view, which is then the default. Omit for a table-only list.
+   *  The `actions` menu floats at the top right of each card. */
+  renderCard?: (row: T) => React.ReactNode;
   showRefresh?: boolean;
 }
 
@@ -52,7 +55,7 @@ export function DataTable<T>({
   renderCard,
   showRefresh,
 }: DataTableProps<T>) {
-  const [viewMode, setViewMode] = React.useState<"table" | "card">("table");
+  const [viewMode, setViewMode] = React.useState<"table" | "card">("card");
 
   const {
     data,
@@ -252,13 +255,18 @@ export function DataTable<T>({
           ) : data.length === 0 ? (
             <div className="text-center text-gray-400 dark:text-gray-500 py-12">No results found</div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <CardGrid>
               {data.map((row, idx) => (
-                <div key={rowKey ? rowKey(row) : idx}>
-                  {renderCard(row, actions ? actions(row) : undefined)}
+                <div key={rowKey ? rowKey(row) : idx} className="relative">
+                  {renderCard(row)}
+                  {actions && (
+                    <div className="absolute top-2 right-2 z-[1]">
+                      <DropdownMenu items={actions(row)} floating />
+                    </div>
+                  )}
                 </div>
               ))}
-            </div>
+            </CardGrid>
           )}
         </div>
       ) : (

@@ -5,7 +5,6 @@ import {
   BookCard,
   BookThumbnail,
   DataTable,
-  DropdownMenu,
   EmptyState,
   LoadingSpinner,
   ConfirmDialog,
@@ -151,20 +150,13 @@ export default function SubjectBooks() {
           { label: "Edit", onClick: () => navigate(`/self-study/books/${book.id}/edit`) },
           { label: "Delete", onClick: () => setDeleteTarget(book), variant: "danger" },
         ]}
-        renderCard={(book, cardActions) => (
+        renderCard={(book) => (
           <BookCard
             title={book.title}
             standard={book.standard}
             thumbnailUrl={resolveThumbnailUrl(book.thumbnail_url)}
             onClick={() => navigate(`/self-study/books/${book.id}/topics`)}
             topicCount={book.topic_count}
-            actions={
-              cardActions && (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu items={cardActions} />
-                </div>
-              )
-            }
           />
         )}
       />

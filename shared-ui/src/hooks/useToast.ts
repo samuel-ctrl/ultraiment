@@ -8,7 +8,7 @@ interface ToastState {
 
 /** Maps common API error detail strings to user-friendly messages. */
 const ERROR_MESSAGE_MAP: Record<string, string> = {
-  "Invalid credentials": "Incorrect login ID or password. Please try again.",
+  "Invalid credentials": "Incorrect login ID, email or password. Please try again.",
   "Invalid or expired token": "Your session has expired. Please log in again.",
   "Tutor access required": "You don't have permission to perform this action.",
   "Student access required": "This feature is only available for students.",

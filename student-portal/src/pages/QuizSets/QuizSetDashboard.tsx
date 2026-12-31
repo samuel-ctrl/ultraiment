@@ -114,7 +114,7 @@ export default function QuizSetDashboard() {
               className="bg-[rgb(191_189_207_/_38%)] rounded-lg border border-gray-200 dark:border-gray-700 p-4 hover:shadow-lg hover:border-primary-300 transition-all cursor-pointer"
               onClick={() => navigate(`/quiz-sets/${row.id}`)}
             >
-              <QuizThumbnail src={resolveThumbnailUrl(row.thumbnail_url)} alt={row.name} className="mb-3 h-32 rounded" />
+              <QuizThumbnail src={resolveThumbnailUrl(row.thumbnail_url)} alt={row.name} className="mb-3 aspect-video rounded" />
               <h3 className="font-semibold text-gray-900 dark:text-gray-50 text-sm line-clamp-2">
                 {row.name}
               </h3>

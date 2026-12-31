@@ -273,12 +273,6 @@ export default function DevComponents() {
               title="Calculus"
               standard="12"
               onClick={() => {}}
-              actions={
-                <div className="flex gap-1">
-                  <button className="text-xs text-primary-500 hover:text-primary-700">Assign</button>
-                  <button className="text-xs text-red-400 hover:text-red-600">Delete</button>
-                </div>
-              }
             />
           </div>
         </SubSection>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClipboardList } from "lucide-react";
-import { LoadingSpinner, EmptyState, Toast, useToast, PageHeader, BookCard, QuizThumbnail } from "@shared";
+import { LoadingSpinner, EmptyState, Toast, useToast, PageHeader, BookCard, CardGrid, QuizThumbnail } from "@shared";
 import type { AssignedQuizSet } from "@shared";
 import api from "../../api/client";
 import { resolveThumbnailUrl } from "../../utils/media";
@@ -276,7 +276,7 @@ export default function HomeDashboard() {
           {pendingBooks.length > 0 && (
             <section>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-50 mb-4">My Books</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              <CardGrid>
                 {pendingBooks.map((book) => (
                   <BookCard
                     key={book.id}
@@ -287,7 +287,7 @@ export default function HomeDashboard() {
                     onClick={() => navigate(`/self-study/books/${book.id}`)}
                   />
                 ))}
-              </div>
+              </CardGrid>
             </section>
           )}
         </div>

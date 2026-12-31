@@ -29,6 +29,40 @@ class TestLogin:
         data = resp.json()
         assert data["user"]["user_type"] == "student"
 
+    async def test_login_with_login_id_or_email(self, client: AsyncClient, db, tutor: User):
+        tutor.login_id = "tutor01"
+        db.add(tutor)
+        await db.commit()
+        for identifier in ("tutor01", "tutor@test.com"):
+            resp = await client.post("/api/auth/login", json={
+                "login_id": identifier,
+                "password": "Tutor@123",
+            })
+            assert resp.status_code == 200
+            assert resp.json()["user"]["login_id"] == "tutor01"
+        resp = await client.post("/api/auth/login", json={
+            "login_id": "tutor@test.com",
+            "password": "WrongPassword",
+        })
+        assert resp.status_code == 401
+
+    async def test_login_id_wins_over_another_users_email(
+        self, client: AsyncClient, db, tutor: User, student: User
+    ):
+        """The student's login ID is the tutor's email; the student signs in."""
+        tutor.login_id = "tutor01"
+        db.add(tutor)
+        await db.commit()
+        student.login_id = "tutor@test.com"
+        db.add(student)
+        await db.commit()
+        resp = await client.post("/api/auth/login", json={
+            "login_id": "tutor@test.com",
+            "password": "Student@123",
+        })
+        assert resp.status_code == 200
+        assert resp.json()["user"]["user_type"] == "student"
+
     async def test_login_wrong_password(self, client: AsyncClient, tutor: User):
         resp = await client.post("/api/auth/login", json={
             "login_id": "tutor@test.com",

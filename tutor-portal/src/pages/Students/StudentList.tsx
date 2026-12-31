@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { DataTable, ConfirmDialog, Toast, useToast, extractErrorMessage, PageHeader, DropdownMenu } from "@shared";
+import { DataTable, ConfirmDialog, Toast, useToast, extractErrorMessage, PageHeader } from "@shared";
 import type { Student, ColumnDef, PaginatedResponse, TableQueryParams, DropdownMenuItem } from "@shared";
 import api from "../../api/client";
 import { useLookups } from "../../context/LookupContext";
@@ -85,19 +85,12 @@ export default function StudentList() {
         actions={(student): DropdownMenuItem[] => [
           { label: "Delete", onClick: () => setDeleteTarget(student), variant: "danger" },
         ]}
-        renderCard={(row, cardActions) => (
+        renderCard={(row) => (
           <div
             className="bg-[rgb(191_189_207_/_38%)] rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow cursor-pointer"
             onClick={() => navigate(`/students/${row.id}`)}
           >
-            <div className="flex items-center justify-between">
-              <h4 className="font-medium text-gray-800 text-sm truncate">{row.name}</h4>
-              {cardActions && (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu items={cardActions} />
-                </div>
-              )}
-            </div>
+            <h4 className="font-medium text-gray-800 text-sm truncate pr-8">{row.name}</h4>
             <p className="text-xs text-gray-500 mt-1">{row.login_id}</p>
             <div className="flex items-center gap-1.5 mt-2 flex-wrap">
               {row.standard && (

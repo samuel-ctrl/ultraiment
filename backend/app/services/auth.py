@@ -8,8 +8,13 @@ from app.utils.password import hash_password, verify_password
 
 
 async def authenticate_user(db: AsyncSession, login_id: str, password: str) -> tuple[str, User] | None:
+    """Sign in with a login ID or an email address."""
     result = await db.execute(select(User).where(User.login_id == login_id))
     user = result.scalar_one_or_none()
+    if user is None:
+        # Login ID wins: one user's login ID can equal another user's email.
+        result = await db.execute(select(User).where(User.email == login_id))
+        user = result.scalar_one_or_none()
     if user is None or not verify_password(password, user.password_hash):
         return None
     token = create_token(str(user.id), user.user_type.value)
